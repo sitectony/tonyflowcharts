@@ -14,6 +14,8 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
+import time
+
 import httpx
 import polars as pl
 import truststore
@@ -86,14 +88,8 @@ def is_cached(symbol: str, day: str) -> bool:
     return store.is_complete(symbol, day)
 
 
-def _download(symbol: str, day: str, progress: Progress) -> Path:
-    name = f"{symbol}-aggTrades-{day}.zip"
-    url = f"{ARCHIVE_BASE}/{symbol}/{name}"
-    dest = RAW_DIR / symbol / name
-    if dest.exists():
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
+def _fetch(url: str, dest: Path, symbol: str, day: str, progress):
+    """One try at downloading an archive into dest.part: (expected sha256, part path, sha of what came)."""
     # truststore = use the Windows certificate store (works behind antivirus / company HTTPS inspection)
     ssl_ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     with httpx.Client(timeout=httpx.Timeout(30.0, read=120.0), follow_redirects=True,
@@ -120,6 +116,32 @@ def _download(symbol: str, day: str, progress: Progress) -> Path:
                     done += len(chunk)
                     mb = f"{done / 1e6:.0f}" + (f" / {total / 1e6:.0f}" if total else "")
                     progress(f"Downloading {symbol} {day}: {mb} MB", done / total if total else None)
+    return expected, part, sha
+
+
+def _download(symbol: str, day: str, progress: Progress) -> Path:
+    name = f"{symbol}-aggTrades-{day}.zip"
+    url = f"{ARCHIVE_BASE}/{symbol}/{name}"
+    dest = RAW_DIR / symbol / name
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+
+    # A connection that breaks on the way (often "SSL: UNEXPECTED_EOF" from a provider, VPN or antivirus that cuts
+    # the line) is tried again a few times before giving up (added in TonyFlowCharts).
+    attempts = 4
+    for attempt in range(1, attempts + 1):
+        try:
+            expected, part, sha = _fetch(url, dest, symbol, day, progress)
+            break
+        except httpx.TransportError as e:
+            if attempt == attempts:
+                raise ArchiveError(
+                    f"The connection to data.binance.vision broke {attempts} times ({type(e).__name__}: {e}). "
+                    "Usually a VPN, an antivirus that checks HTTPS, or the internet provider cuts it: "
+                    "try again, or switch the VPN off / on.") from e
+            progress(f"Connection broke, trying again ({attempt}/{attempts - 1})...", None)
+            time.sleep(2 * attempt)
 
     if sha.hexdigest() != expected:
         part.unlink(missing_ok=True)
