@@ -1,5 +1,6 @@
 name: ui screenshot
-on: { push: { branches: [ui-shot] } }
+permissions: { contents: write }
+on: { push: { branches: [ui-shot], paths-ignore: ["shots/**"] } }
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -45,5 +46,6 @@ jobs:
               b.close()
           P
           python shot.py; tail -20 server.log
-      - uses: actions/upload-artifact@v4
-        with: { name: shots, path: "s*.png" }
+      - run: |
+          git config user.name bot; git config user.email bot@x
+          mkdir -p shots && mv s*.png shots/ && git add shots && git commit -qm shots && git push -q origin HEAD:ui-shot
