@@ -1,0 +1,20 @@
+name: server check
+on: { push: { branches: [ci-check] } }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt
+      - run: |
+          python -m server --no-browser > server.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8765/api/health >/dev/null && break; sleep 1; done
+          cat server.log
+          curl -s http://127.0.0.1:8765/api/symbols | python -c "import json,sys; d=json.load(sys.stdin)['symbols']; [print(k, v['tick'], v['precision']) for k,v in d.items()]"
+          NOW=$(date +%s)
+          for s in ZECUSDT HYPEUSDT LITUSDT BTCUSDT; do curl -s "http://127.0.0.1:8765/api/oi?symbol=$s&t_from=$((NOW-86400))&t_to=$NOW&tf=60" | head -c 400; echo; done
+          curl -sI "https://data.binance.vision/data/futures/um/daily/aggTrades/LITUSDT/LITUSDT-aggTrades-$(date -d yesterday +%F).zip.CHECKSUM" | head -1
+          curl -sI "https://data.binance.vision/data/futures/um/daily/aggTrades/HYPEUSDT/HYPEUSDT-aggTrades-$(date -d yesterday +%F).zip.CHECKSUM" | head -1
+          curl -sI "https://data.binance.vision/data/futures/um/daily/aggTrades/ZECUSDT/ZECUSDT-aggTrades-$(date -d yesterday +%F).zip.CHECKSUM" | head -1
