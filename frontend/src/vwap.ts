@@ -17,7 +17,7 @@ export interface VwapSettings {
 }
 
 const UNIT_S = { m: 60, h: 3600, d: 86400 };
-const COLOR = "#c297ff";
+const COLOR = "#4fc3c7";
 const BAND_ALPHA = [0.75, 0.55, 0.38];
 
 export class VwapLayer {
@@ -41,7 +41,7 @@ export class VwapLayer {
     for (const k of [1, 2, 3]) {
       const opts = {
         ...common,
-        color: `rgba(194,151,255,${BAND_ALPHA[k - 1]})`,
+        color: `rgba(79,195,199,${BAND_ALPHA[k - 1]})`,
         lineWidth: 1 as const,
         lineStyle: LineStyle.Dashed,
         lastValueVisible: false,

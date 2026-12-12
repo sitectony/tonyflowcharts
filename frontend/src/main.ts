@@ -117,7 +117,7 @@ const els = {
   overlayBar: $("overlay-bar"),
 };
 
-const COLORS = { up: "#26a69a", down: "#ef5350", grid: "#161b22", text: "#8b949e", border: "#222a35" };
+const COLORS = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
 /** A fresh start shows the candles only: every feature is off until switched on (a saved link keeps its own). */
 const DEFAULT_PANES: PaneId[] = [];
 
@@ -181,18 +181,18 @@ const chart = createChart($("chart"), {
   autoSize: true,
   hoveredSeriesOnTop: false, // candles keep their place when the mouse passes over a line
   layout: {
-    background: { type: ColorType.Solid, color: "#0b0e13" },
+    background: { type: ColorType.Solid, color: "#141414" },
     textColor: COLORS.text,
     fontFamily: "Inter, Segoe UI, system-ui, sans-serif",
     fontSize: 11,
     attributionLogo: true, // required by the Lightweight Charts licence
-    panes: { separatorColor: "#222a35", separatorHoverColor: "#2f81f733", enableResize: true },
+    panes: { separatorColor: "#2a2a2a", separatorHoverColor: "#2f81f733", enableResize: true },
   },
   grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
   crosshair: {
     mode: CrosshairMode.Normal,
-    vertLine: { color: "#3a4554", labelBackgroundColor: "#263042" },
-    horzLine: { color: "#3a4554", labelBackgroundColor: "#263042" },
+    vertLine: { color: "#3a4554", labelBackgroundColor: "#262626" },
+    horzLine: { color: "#3a4554", labelBackgroundColor: "#262626" },
   },
   rightPriceScale: { borderColor: COLORS.border, scaleMargins: { top: 0.04, bottom: 0.06 }, minimumWidth: 72 },
   timeScale: { borderColor: COLORS.border, timeVisible: true, secondsVisible: false, rightOffset: 6, tickMarkFormatter: tickMark },

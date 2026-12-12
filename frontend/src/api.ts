@@ -34,7 +34,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(url, init);
   } catch {
-    throw new Error("Cannot reach the StrixCharts server. Is the Start.bat window still open?");
+    throw new Error("Cannot reach the TonyFlowCharts server. Is the Start.bat window still open?");
   }
   if (!res.ok) {
     let detail = res.statusText;
@@ -114,7 +114,7 @@ async function binary(url: string): Promise<ArrayBuffer> {
   try {
     res = await fetch(url);
   } catch {
-    throw new Error("Cannot reach the StrixCharts server. Is the Start.bat window still open?");
+    throw new Error("Cannot reach the TonyFlowCharts server. Is the Start.bat window still open?");
   }
   if (!res.ok) throw new Error(`Replay data could not be loaded (${res.status})`);
   return res.arrayBuffer();

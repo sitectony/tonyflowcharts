@@ -42,7 +42,7 @@ export class IncompleteMarks {
     if (!text) return;
     const tw = ctx.measureText(text).width, bh = Math.round(20 * hr * ui.ts);
     const cx = Math.max(x0 + tw / 2 + pad, Math.min((x0 + x1) / 2, x1 - tw / 2 - pad)), y = h - bh - Math.round(8 * hr);
-    ctx.fillStyle = "rgba(13,17,23,0.92)";
+    ctx.fillStyle = "rgba(26,26,26,0.92)";
     ctx.strokeStyle = STRIPE_EDGE;
     ctx.lineWidth = Math.max(1, Math.round(hr));
     ctx.beginPath();
@@ -118,7 +118,7 @@ export class Countdown implements ISeriesPrimitive<Time> {
       coordinate: () => (this.price === null ? -100 : (this.series.priceToCoordinate(this.price) ?? -100) + 19),
       text: () => this.text,
       textColor: () => "#ffffff",
-      backColor: () => (this.up ? "#1f6f66" : "#9d3532"),
+      backColor: () => (this.up ? "#1f7a1f" : "#5a2787"),
       visible: () => this.text !== "" && this.price !== null && this.series.options().visible,
       tickVisible: () => false,
     };

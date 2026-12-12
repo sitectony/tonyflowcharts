@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from . import archive, bars, live, local, oi, store
 from .config import DATA_DIR, MAX_DAYS, ROOT, SYMBOLS, TEST_HOOKS, TIMEFRAMES, VERSION, WEB_DIR
 
-app = FastAPI(title="StrixCharts")
+app = FastAPI(title="TonyFlowCharts")
 local.register_all()
 
 # ---------------------------------------------------------------- jobs
@@ -614,6 +614,10 @@ if (WEB_DIR / "index.html").exists():
     @app.get("/favicon.svg")
     def favicon():
         return FileResponse(WEB_DIR / "favicon.svg")
+
+    @app.get("/tf-mark.svg")
+    def tf_mark():
+        return FileResponse(WEB_DIR / "tf-mark.svg")
 
     @app.get("/strix-mark.svg")
     def strix_mark():

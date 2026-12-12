@@ -88,11 +88,11 @@ def is_cached(symbol: str, day: str) -> bool:
     return store.is_complete(symbol, day)
 
 
-def _fetch(url: str, dest: Path, symbol: str, day: str, progress):
-    """One try at downloading an archive into dest.part: (expected sha256, part path, sha of what came)."""
+def _fetch(url: str, part: Path, symbol: str, day: str, progress) -> str:
+    """Download into `part`, going on from what an earlier try left there (HTTP Range). Returns the expected sha256."""
     # truststore = use the Windows certificate store (works behind antivirus / company HTTPS inspection)
     ssl_ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    with httpx.Client(timeout=httpx.Timeout(30.0, read=120.0), follow_redirects=True,
+    with httpx.Client(timeout=httpx.Timeout(30.0, read=60.0), follow_redirects=True,
                       verify=ssl_ctx) as client:
         cs = client.get(url + ".CHECKSUM")
         if cs.status_code == 404:
@@ -103,20 +103,23 @@ def _fetch(url: str, dest: Path, symbol: str, day: str, progress):
         cs.raise_for_status()
         expected = cs.text.split()[0].strip().lower()
 
-        part = dest.with_suffix(".zip.part")
-        sha = hashlib.sha256()
-        with client.stream("GET", url) as r:
+        have = part.stat().st_size if part.exists() else 0
+        headers = {"Range": f"bytes={have}-"} if have else {}
+        with client.stream("GET", url, headers=headers) as r:
+            if r.status_code == 416:  # (already complete)
+                return expected
             r.raise_for_status()
-            total = int(r.headers.get("Content-Length", 0)) or None
-            done = 0
-            with open(part, "wb") as f:
+            if r.status_code != 206:  # the server sends it all again: start over
+                have = 0
+            total = (int(r.headers.get("Content-Length", 0)) + have) or None
+            done = have
+            with open(part, "ab" if have else "wb") as f:
                 for chunk in r.iter_bytes(1 << 20):
                     f.write(chunk)
-                    sha.update(chunk)
                     done += len(chunk)
                     mb = f"{done / 1e6:.0f}" + (f" / {total / 1e6:.0f}" if total else "")
                     progress(f"Downloading {symbol} {day}: {mb} MB", done / total if total else None)
-    return expected, part, sha
+    return expected
 
 
 def _download(symbol: str, day: str, progress: Progress) -> Path:
@@ -126,23 +129,30 @@ def _download(symbol: str, day: str, progress: Progress) -> Path:
     if dest.exists():
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_suffix(".zip.part")
+    part.unlink(missing_ok=True)
 
-    # A connection that breaks on the way (often "SSL: UNEXPECTED_EOF" from a provider, VPN or antivirus that cuts
-    # the line) is tried again a few times before giving up (added in TonyFlowCharts).
-    attempts = 4
+    # A connection that breaks on the way (an "SSL: UNEXPECTED_EOF" or "peer closed connection", often from a
+    # provider, VPN or antivirus) is tried again, going on from where it stopped (added in TonyFlowCharts).
+    attempts = 10
     for attempt in range(1, attempts + 1):
         try:
-            expected, part, sha = _fetch(url, dest, symbol, day, progress)
+            expected = _fetch(url, part, symbol, day, progress)
             break
         except httpx.TransportError as e:
             if attempt == attempts:
+                part.unlink(missing_ok=True)
                 raise ArchiveError(
-                    f"The connection to data.binance.vision broke {attempts} times ({type(e).__name__}: {e}). "
+                    f"The connection to data.binance.vision broke {attempts} times ({type(e).__name__}). "
                     "Usually a VPN, an antivirus that checks HTTPS, or the internet provider cuts it: "
                     "try again, or switch the VPN off / on.") from e
-            progress(f"Connection broke, trying again ({attempt}/{attempts - 1})...", None)
-            time.sleep(2 * attempt)
+            progress(f"Connection broke, going on from where it stopped ({attempt}/{attempts - 1})...", None)
+            time.sleep(min(10, 1.5 * attempt))
 
+    sha = hashlib.sha256()
+    with open(part, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            sha.update(chunk)
     if sha.hexdigest() != expected:
         part.unlink(missing_ok=True)
         raise ArchiveError(f"Checksum mismatch for {name}; please try again.")

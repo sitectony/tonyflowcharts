@@ -507,3 +507,68 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 /* the Auto button covers the price label under it (its "on" colour alone is see-through) */
 .auto-scale.active { background: linear-gradient(var(--on-bg), var(--on-bg)) var(--panel); }
+
+/* ======================================================================
+   TonyFlow theme (tonyflow.trade): graphite background, green = buyers, purple = sellers.
+   Kept at the end so it wins over the original look above.
+   ====================================================================== */
+:root {
+  --bg: #141414;
+  --panel: #1a1a1a;
+  --panel-2: #1e1e1e;
+  --border: #2a2a2a;
+  --text: #e4e4e4;
+  --muted: #9a9a9a;
+  --up: #66e466;
+  --down: #a07bc1;
+  --accent: #66e466;
+  --on: #66e466;
+  --on-bg: rgba(102, 228, 102, .10);
+  --on-border: rgba(102, 228, 102, .38);
+  --sell-text: #b996d9;
+  --level: #4fc3c7;
+  --gold: #d9a441;
+  --font: "Onest", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+.brand { font-weight: 800; font-size: 16px; letter-spacing: -0.02em; color: #f4f4f4; }
+.brand-sub { color: var(--up); font-weight: 700; margin-left: 1px; }
+.brand-mark { border-radius: 5px; }
+.btn:hover { border-color: #3a3a3a; }
+.btn.primary { background: var(--on); border-color: var(--on); color: #0c1f0c; font-weight: 700; }
+.btn.primary:hover { background: #a6f2a6; border-color: #a6f2a6; }
+.split > .btn.caret.open, .tf-group .btn.caret.open { background: #262626; }
+#legend, .pane-legend { background: rgba(20, 20, 20, .8); }
+.legend .up, b.up { color: var(--up); }
+.legend .down, b.down { color: var(--sell-text); }
+.legend .muted { color: var(--muted); }
+.overlay { background: rgba(20, 20, 20, .55); }
+.overlay-card, .popover, .modal-card { background: var(--panel-2); }
+.dom { background: var(--bg); }
+.dom-note, .draw-bar, .draw-style { background: rgba(30, 30, 30, .94); }
+.modal { background: rgba(20, 20, 20, .6); }
+.draw-input { background: #1a1a1a; border-color: var(--up); }
+
+/* feature buttons when switched on */
+#fp-toggle.active, #ma-toggle.active { background: #2a2316; color: var(--gold); border-color: #5a4718; }
+.legend .poc, .swatch.poc { color: var(--gold); border-top-color: var(--gold); }
+#bub-toggle.active { background: #172317; color: var(--up); border-color: #2c5a2c; }
+.dot.filled { background: var(--up); }
+.dot.hollow { border-color: var(--up); }
+.legend .bub-buy { color: var(--up); }
+.legend .bub-sell { color: var(--sell-text); }
+#vw-toggle.active { background: #132a2b; color: var(--level); border-color: #275557; }
+.legend .vw { color: var(--level); }
+#pf-toggle.active, #rp-toggle.active { background: #241c2e; color: #cbb3e6; border-color: #4a3866; }
+#dom-toggle.active { background: #241c2e; color: #cbb3e6; border-color: #4a3866; }
+#lv-toggle.active { background: #172317; color: var(--up); border-color: #2c5a2c; }
+#lv-toggle.active .lv-dot, .lv-state.on .lv-dot, .mode-switch .btn.active .lv-dot { background: var(--up); box-shadow: 0 0 6px var(--up); }
+.lv-state.off .lv-dot { background: #ff5a5a; box-shadow: 0 0 6px #ff5a5a; }
+.lv-state.wait .lv-dot, .lv-notice, .dom-note { color: var(--gold); }
+#lv-progress-bar, #overlay-bar { background: var(--on); }
+.lv-latest { background: #241c2e; border-color: #4a3866; color: #e4d6f5; }
+.live-go, .lv-complete { color: var(--up); }
+.auto-scale.active, .draw-bar .btn.icon.active, .draw-style .ds-bold.active { color: var(--up); border-color: #2c5a2c; }
+.foot-link.yt-link { color: var(--up); }
+.foot-credit { color: var(--muted); font-size: 11px; }
+.statusbar { background: var(--panel); }

@@ -25,8 +25,8 @@ export interface BubbleSettings {
   text: boolean;        // print the size next to / inside the bubble
 }
 
-const BUY = [46, 204, 170] as const;
-const SELL = [255, 92, 88] as const;
+const BUY = [102, 228, 102] as const;
+const SELL = [180, 136, 228] as const;
 const MAX_DRAWN = 4000;
 const rgba = (c: readonly number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${Math.min(1, a).toFixed(3)})`;
 
@@ -235,7 +235,7 @@ export class BubbleLayer {
       const free = (x0: number, y0: number, x1: number, y1: number) =>
         placed.every(([a, b, c, e]) => x1 < a || x0 > c || y1 < b || y0 > e);
       ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(11,14,19,0.85)";
+      ctx.strokeStyle = "rgba(20,20,20,0.85)";
       for (const h of this.hits) {
         if (h.r < 5) continue;
         const label = fmtSize(d.q[h.i]);

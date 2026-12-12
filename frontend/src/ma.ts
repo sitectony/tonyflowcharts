@@ -11,7 +11,7 @@ export interface MaSpec { on: boolean; type: "sma" | "ema"; period: number; colo
 export const DEFAULT_MAS: MaSpec[] = [
   { on: true, type: "ema", period: 20, color: "#f0b429" },
   { on: true, type: "ema", period: 50, color: "#58a6ff" },
-  { on: false, type: "sma", period: 100, color: "#d2a8ff" },
+  { on: false, type: "sma", period: 100, color: "#4fc3c7" },
   { on: false, type: "sma", period: 200, color: "#ff7b72" },
 ];
 

@@ -55,12 +55,12 @@ const DELTA_SHARE = 0.75;   // delta + volume: longest delta bar relative to the
 const MAX_ROWS = 25_000;    // above this, only the rows around the screen are requested
 
 const C = {
-  volIn: "#3f7fe0", volOut: "#2a4670",
+  volIn: "#7a7590", volOut: "#3b3945",
   poc: "#f5b942",
   // deeper than the candles' teal and coral, so delta never reads as price
-  buyIn: "#4fa32f", buyOut: "#2c5a20",
-  sellIn: "#b81e48", sellOut: "#641a30",
-  pocLine: "rgba(245,185,66,0.5)", vaLine: "rgba(120,165,235,0.5)",
+  buyIn: "#4cc44c", buyOut: "#1f4f1f",
+  sellIn: "#8d68b3", sellOut: "#3f2d55",
+  pocLine: "rgba(245,185,66,0.5)", vaLine: "rgba(170,160,200,0.5)",
   nakedLine: "rgba(245,185,66,0.8)", testedLine: "rgba(245,185,66,0.28)",
 };
 
@@ -659,7 +659,7 @@ export class ProfileLayer {
       // just above its line, with a thin dark outline instead of a box that would hide candles
       ctx.lineWidth = 3 * v.vr;
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "rgba(11,14,19,0.9)";
+      ctx.strokeStyle = "rgba(20,20,20,0.9)";
       ctx.strokeText(label, x, y - hh);
       ctx.fillStyle = C.poc;
       ctx.fillText(label, x, y - hh);
@@ -671,9 +671,9 @@ export class ProfileLayer {
     if (!this.dragging) return;
     const a = Math.round(Math.max(0, Math.min(this.dragging.x0, this.dragging.x1) * hr));
     const b = Math.round(Math.min(w, Math.max(this.dragging.x0, this.dragging.x1) * hr));
-    ctx.fillStyle = "rgba(47,129,247,0.12)";
+    ctx.fillStyle = "rgba(102,228,102,0.12)";
     ctx.fillRect(a, 0, b - a, h);
-    ctx.fillStyle = "rgba(47,129,247,0.8)";
+    ctx.fillStyle = "rgba(102,228,102,0.8)";
     ctx.fillRect(a, 0, 1, h);
     ctx.fillRect(b - 1, 0, 1, h);
   }

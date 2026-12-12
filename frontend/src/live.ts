@@ -125,7 +125,7 @@ export class Live {
     ws.onopen = () => { if (this.book) { this.book.valid = false; this.send({ type: "book_on" }); } };
     ws.onclose = () => {
       if (this.closed || this.ws !== ws) return;
-      this.status = { ...(this.status ?? this.plan.status), connected: false, notice: "Lost the connection to the StrixCharts server; reconnecting" };
+      this.status = { ...(this.status ?? this.plan.status), connected: false, notice: "Lost the connection to the TonyFlowCharts server; reconnecting" };
       this.hooks.onStatus(this.status);
       this.reconnectTimer = window.setTimeout(() => this.connect(), 1500);
     };

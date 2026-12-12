@@ -3,7 +3,7 @@
  * Each pane can be switched on/off; the set of visible panes is kept in the URL.
  */
 import {
-  CandlestickSeries, HistogramSeries, LineSeries, LineType, type LineData, type WhitespaceData,
+  CandlestickSeries, HistogramSeries, type WhitespaceData,
   type CandlestickData, type HistogramData, type IChartApi, type ISeriesApi, type UTCTimestamp,
   type AutoscaleInfo,
 } from "lightweight-charts";
@@ -19,11 +19,10 @@ export interface OiContext { symbol: string; tf: number; binance: boolean; until
 const OI_REFRESH_MS = 10_000;
 
 const C = {
-  buy: "rgba(38, 166, 154, 0.85)",
-  sell: "rgba(239, 83, 80, 0.85)",
-  up: "#26a69a",
-  down: "#ef5350",
-  oi: "#e3b341",
+  buy: "rgba(102, 228, 102, 0.85)",
+  sell: "rgba(160, 123, 193, 0.85)",
+  up: "#66e466",
+  down: "#a07bc1",
 };
 
 export const fmtVol = (v: number) => {
@@ -51,7 +50,11 @@ export class IndicatorPanes {
   oiContext: OiContext | null = null;
   private oiT: number[] = [];
   private oiV: number[] = [];
-  private oiBar: number[] = [];
+  /** open interest candles: open, high, low, close per chart candle (NaN = no data) */
+  private oiO: number[] = [];
+  private oiH: number[] = [];
+  private oiL: number[] = [];
+  private oiC: number[] = [];
   private oiNote: string | null = null;
   private oiKey = "";
   private oiFetched = 0;
@@ -80,10 +83,11 @@ export class IndicatorPanes {
       } else if (id === "delta") {
         series.push(this.chart.addSeries(HistogramSeries, { priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: room }, paneIndex));
       } else if (id === "oi") {
-        series.push(this.chart.addSeries(LineSeries, {
-          color: C.oi, lineWidth: 2, lineType: LineType.WithSteps, priceFormat: volumeFormat,
-          priceLineVisible: false, lastValueVisible: true, autoscaleInfoProvider: room,
-        }, paneIndex) as unknown as ISeriesApi<"Histogram">);
+        series.push(this.chart.addSeries(CandlestickSeries, {
+          autoscaleInfoProvider: room,
+          upColor: C.up, downColor: C.down, borderUpColor: C.up, borderDownColor: C.down,
+          wickUpColor: C.up, wickDownColor: C.down, priceFormat: volumeFormat, priceLineVisible: false,
+        }, paneIndex));
       } else {
         series.push(this.chart.addSeries(CandlestickSeries, {
           autoscaleInfoProvider: room,
@@ -131,7 +135,7 @@ export class IndicatorPanes {
         p.series[0].setData(d);
       } else if (p.id === "oi") {
         this.oiMap(0);
-        (p.series[0] as unknown as ISeriesApi<"Line">).setData(this.oiData(0));
+        (p.series[0] as ISeriesApi<"Candlestick">).setData(this.oiData(0));
         this.oiLoad(true);
       } else {
         const d: CandlestickData<UTCTimestamp>[] = new Array(n);
@@ -159,8 +163,9 @@ export class IndicatorPanes {
           p.series[0].update({ time, value, color: value >= 0 ? C.buy : C.sell });
         } else if (p.id === "oi") {
           if (i === i0) this.oiMap(i0);
-          const v = this.oiBar[i];
-          if (Number.isFinite(v)) (p.series[0] as unknown as ISeriesApi<"Line">).update({ time, value: v });
+          if (Number.isFinite(this.oiC[i])) {
+            (p.series[0] as ISeriesApi<"Candlestick">).update({ time, open: this.oiO[i], high: this.oiH[i], low: this.oiL[i], close: this.oiC[i] });
+          }
         } else {
           p.series[0].update({ time, open: c.cvd_o[i], high: c.cvd_h[i], low: c.cvd_l[i], close: c.cvd_c[i] });
         }
@@ -184,15 +189,15 @@ export class IndicatorPanes {
         const d = c.bv[i] - c.sv[i];
         p.label.innerHTML = `${name}<span><b class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${fmtVol(d)}</b></span>`;
       } else if (p.id === "oi") {
-        const v = this.oiBar[i];
-        let prev = NaN;
-        for (let k = i - 1; k >= 0 && !Number.isFinite(prev); k--) prev = this.oiBar[k];
-        if (!Number.isFinite(v)) {
+        if (!Number.isFinite(this.oiC[i])) {
           p.label.innerHTML = `${name}<span class="muted">${this.oiNote ?? (this.oiLoading ? "loading…" : "no data")}</span>`;
         } else {
-          const d = Number.isFinite(prev) ? v - prev : 0;
-          p.label.innerHTML = `${name}<span><b>${fmtVol(v)}</b></span>` +
-            `<span>Δ <b class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "+" : ""}${fmtVol(d)}</b></span>`;
+          const o = this.oiO[i], cl = this.oiC[i], d = cl - o, cls = d >= 0 ? "up" : "down";
+          p.label.innerHTML = `${name}<span>O <b class="${cls}">${fmtVol(o)}</b></span>` +
+            `<span>H <b class="${cls}">${fmtVol(this.oiH[i])}</b></span>` +
+            `<span>L <b class="${cls}">${fmtVol(this.oiL[i])}</b></span>` +
+            `<span>C <b class="${cls}">${fmtVol(cl)}</b></span>` +
+            `<span>Δ <b class="${cls}">${d >= 0 ? "+" : ""}${fmtVol(d)}</b></span>`;
         }
       } else {
         const cls = c.cvd_c[i] >= c.cvd_o[i] ? "up" : "down";
@@ -206,33 +211,40 @@ export class IndicatorPanes {
 
   // ------------------------------------------------------------ open interest
 
-  /** Open interest at the end of each candle from index i0 on (the last point at or before the candle's close). */
+  /** Open interest candles from index i0 on: open = the value at the candle's start (the last point before it),
+   * high / low = the extremes of the points inside the candle, close = the last point up to its end. */
   private oiMap(i0: number) {
     const c = this.data, ctx = this.oiContext;
     if (!c) return;
-    const tf = ctx?.tf ?? 60;
-    this.oiBar.length = c.t.length;
-    let k = 0;
-    const T = this.oiT;
-    if (i0 > 0) { // start the search near the first candle to map
-      let lo = 0, hi = T.length;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= c.t[i0] + tf) lo = m + 1; else hi = m; }
-      k = Math.max(0, lo - 1);
-    }
-    for (let i = i0; i < c.t.length; i++) {
-      const end = c.t[i] + tf;
-      while (k + 1 < T.length && T[k + 1] <= end) k++;
-      // no value before the first point, and none for a candle more than an hour past the last point (a gap)
-      this.oiBar[i] = T.length && T[k] <= end && end - T[k] < Math.max(3600, tf * 2) ? this.oiV[k] : NaN;
+    const tf = ctx?.tf ?? 60, T = this.oiT, V = this.oiV, n = c.t.length;
+    for (const a of [this.oiO, this.oiH, this.oiL, this.oiC]) a.length = n;
+    // k = index of the last point at or before the start of candle i0
+    let lo = 0, hi = T.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= c.t[i0]) lo = m + 1; else hi = m; }
+    let k = lo - 1;
+    const gap = Math.max(3600, tf * 2);
+    for (let i = i0; i < n; i++) {
+      const start = c.t[i], end = start + tf;
+      let o = k >= 0 && start - T[k] < gap ? V[k] : NaN;
+      let h = o, l = o, cl = o;
+      while (k + 1 < T.length && T[k + 1] <= end) {
+        k++;
+        const v = V[k];
+        if (!Number.isFinite(o)) { o = h = l = v; }
+        if (v > h) h = v;
+        if (v < l) l = v;
+        cl = v;
+      }
+      this.oiO[i] = o; this.oiH[i] = h; this.oiL[i] = l; this.oiC[i] = cl;
     }
   }
 
-  private oiData(i0: number): (LineData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] {
+  private oiData(i0: number): (CandlestickData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] {
     const c = this.data!;
-    const out: (LineData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] = [];
+    const out: (CandlestickData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] = [];
     for (let i = i0; i < c.t.length; i++) {
-      const time = c.t[i] as UTCTimestamp, v = this.oiBar[i];
-      out.push(Number.isFinite(v) ? { time, value: v } : { time });
+      const time = c.t[i] as UTCTimestamp;
+      out.push(Number.isFinite(this.oiC[i]) ? { time, open: this.oiO[i], high: this.oiH[i], low: this.oiL[i], close: this.oiC[i] } : { time });
     }
     return out;
   }
@@ -266,7 +278,7 @@ export class IndicatorPanes {
     const p = this.active.find((x) => x.id === "oi");
     if (!p || !this.data) return;
     this.oiMap(0);
-    (p.series[0] as unknown as ISeriesApi<"Line">).setData(this.oiData(0));
+    (p.series[0] as ISeriesApi<"Candlestick">).setData(this.oiData(0));
     this.updateLegends(this.data.t.length - 1);
   }
 

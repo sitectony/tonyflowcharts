@@ -6,7 +6,9 @@
 > **TonyFlowCharts** is a modified copy of StrixCharts by Strix Systems (see the original links below and the
 > [Licence](#licence), which this copy keeps). Changes in this copy:
 > - more Binance symbols: **ZECUSDT**, **HYPEUSDT** and **LITUSDT** (Lighter); their tick sizes are read from Binance at start;
-> - an **Open Interest** pane (Binance open interest; history for the last 30 days, live updates every few seconds).
+> - an **Open Interest** pane, drawn as candles like CVD (Binance open interest; history for the last 30 days, live updates every few seconds);
+> - the TonyFlow look (graphite, green buyers, purple sellers), no start screen;
+> - archive downloads go on from where they stopped when the connection breaks.
 
 Free order flow charts: Binance USDT-M futures (history, replay, live), and any market from
 [your own trade files](#your-own-data) (history and replay).
@@ -241,8 +243,8 @@ app; your files stay where they are.
 - Switch timeframes with the buttons (5s to 1d). The visible time window is kept.
 - Panes under the chart: **Volume** (buy volume green, sell volume red, stacked), **Delta** (buy minus sell
   per candle) and **CVD** (cumulative volume delta, drawn as candles with the real intrabar high/low), and
-  **Open Interest** (Binance symbols only: open contracts at the close of each candle, with the change from the
-  candle before; Binance keeps this history for the last 30 days, in 5-minute steps, and live mode adds a new
+  **Open Interest** (Binance symbols only: open contracts as candles, open / high / low / close within each
+  candle, plus the change over the candle; Binance keeps this history for the last 30 days, in 5-minute steps, and live mode adds a new
   point every few seconds).
   Click the pane buttons to show or hide them; drag the line between panes to resize.
   **CVD** can run from the start of the loaded range or reset at 00:00 UTC every day (the small ▾ next to **CVD**).

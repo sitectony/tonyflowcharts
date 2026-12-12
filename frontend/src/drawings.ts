@@ -47,8 +47,8 @@ export const COLORS: Record<Kind, string> = {
   trend: "#58a6ff", hline: "#e3b341", hray: "#d2a8ff", rect: "#3fb950", text: "#e6edf3", long: "#8b949e", short: "#8b949e", measure: "#2f81f7",
 };
 
-const BASE: Style = { color: "#58a6ff", width: 2, dash: "solid", fill: "#3fb950", fill2: "#ef5350", fillOpacity: 0.12, size: 12, bold: false };
-const POS: Style = { ...BASE, color: COLORS.long, width: 1, fill: "#26a69a", fill2: "#ef5350", fillOpacity: 0.2 };
+const BASE: Style = { color: "#58a6ff", width: 2, dash: "solid", fill: "#3fb950", fill2: "#a07bc1", fillOpacity: 0.12, size: 12, bold: false };
+const POS: Style = { ...BASE, color: COLORS.long, width: 1, fill: "#66e466", fill2: "#a07bc1", fillOpacity: 0.2 };
 export const DEFAULT_STYLE: Record<Kind, Style> = {
   trend: { ...BASE, color: COLORS.trend },
   hline: { ...BASE, color: COLORS.hline },
@@ -57,7 +57,7 @@ export const DEFAULT_STYLE: Record<Kind, Style> = {
   text: { ...BASE, color: COLORS.text },
   long: { ...POS },
   short: { ...POS },
-  measure: { ...BASE, color: COLORS.measure, width: 1, fill: "#2f81f7", fill2: "#ef5350", fillOpacity: 0.2 },
+  measure: { ...BASE, color: COLORS.measure, width: 1, fill: "#2f81f7", fill2: "#a07bc1", fillOpacity: 0.2 },
 };
 
 /** A drawing's full style (drawings saved before m18 have only a colour). */
@@ -311,11 +311,11 @@ export class Drawings {
     };
     label(side("Target", d.b!.p, reward), g.yT + (above(g.yT, g.yE) ? -1 : 1) * (bh / 2 + 3 * k), s.fill);
     label(side("Stop", d.stop!, risk), g.yS + (above(g.yS, g.yE) ? -1 : 1) * (bh / 2 + 3 * k), s.fill2);
-    label(`${d.kind === "long" ? "Long" : "Short"} ${this.fmt(d.a.p)} · R:R ${risk > 0 ? (reward / risk).toFixed(2) : "-"} · Qty ${qty}`, g.yE, "#263042");
+    label(`${d.kind === "long" ? "Long" : "Short"} ${this.fmt(d.a.p)} · R:R ${risk > 0 ? (reward / risk).toFixed(2) : "-"} · Qty ${qty}`, g.yE, "#262626");
 
     if (sel) {
       ctx.lineWidth = 1.5 * k;
-      ctx.fillStyle = "#0d1117";
+      ctx.fillStyle = "#1a1a1a";
       for (const [hx, hy, col] of [[g.x0, g.yE, s.color], [g.x0, g.yT, s.fill], [g.x0, g.yS, s.fill2], [g.x1, g.yE, s.color]] as const) {
         ctx.strokeStyle = col;
         ctx.beginPath(); ctx.arc(hx, hy, 4.5 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -608,7 +608,7 @@ export class Drawings {
             const b = noteBox(d);
             ctx.globalAlpha = 1;
             ctx.setLineDash([]);
-            ctx.fillStyle = "rgba(13,17,23,0.85)";
+            ctx.fillStyle = "rgba(26,26,26,0.85)";
             ctx.strokeStyle = sel ? "#58a6ff" : "rgba(230,237,243,0.35)";
             ctx.lineWidth = Math.max(1, k);
             ctx.beginPath();
@@ -626,7 +626,7 @@ export class Drawings {
           ctx.globalAlpha = 1;
           ctx.setLineDash([]);
           ctx.lineWidth = 1.5 * k;
-          ctx.fillStyle = "#0d1117";
+          ctx.fillStyle = "#1a1a1a";
           ctx.strokeStyle = s.color;
           for (const [hx, hy] of [[g.xa, g.ya], [g.xb, g.yb]] as const) {
             if (hx === null || hy === null || (d.kind === "hline")) continue;
@@ -727,7 +727,7 @@ function setDash(ctx: CanvasRenderingContext2D, dash: Dash, w: number) {
 /** Dark text on light colours, light text on dark ones (price tags). */
 function readableOn(hex: string) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#0d1117" : "#f0f6fc";
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#1a1a1a" : "#f0f6fc";
 }
 
 /** A note's box: its font and size on screen (the font follows the note's size and the app's text size). */

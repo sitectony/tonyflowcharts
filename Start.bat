@@ -7,7 +7,7 @@ rem  few seconds.
 rem ======================================================================
 setlocal EnableExtensions
 cd /d "%~dp0"
-title StrixCharts
+title TonyFlowCharts
 
 set "UV_VERSION=0.13.6"
 rem SHA-256 of uv-x86_64-pc-windows-msvc.zip of that version (from the .sha256 file next to it on uv's release
@@ -23,7 +23,7 @@ set "UV_NATIVE_TLS=1"
 set "UV_NO_CONFIG=1"
 
 echo.
-echo   StrixCharts - order flow charts for Binance USDT-M futures
+echo   TonyFlowCharts - order flow charts for Binance USDT-M futures (based on StrixCharts)
 echo   and for any market from your own trade files
 echo   ---------------------------------------------------------
 echo.
@@ -49,7 +49,7 @@ if not exist "%UV%" goto fail
 
 :have_uv
 if exist "%PY%" goto install_deps
-echo   Setting up a private Python for StrixCharts (one time only)...
+echo   Setting up a private Python for TonyFlowCharts (one time only)...
 "%UV%" venv --quiet --python 3.13 --python-preference only-managed ".venv"
 if errorlevel 1 goto fail
 
@@ -68,7 +68,7 @@ goto :eof
 
 :runfail
 echo.
-echo   StrixCharts stopped because of an error (see the messages above).
+echo   TonyFlowCharts stopped because of an error (see the messages above).
 echo   Double-click Start.bat to start it again. If it keeps happening, the
 echo   messages above say what went wrong.
 echo.

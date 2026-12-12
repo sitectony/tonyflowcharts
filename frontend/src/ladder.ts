@@ -14,8 +14,8 @@ import { ui } from "./ui";
 const FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
 const MONO = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
 const C = {
-  bg: "#0b0e13", grid: "rgba(255,255,255,0.04)", text: "#c9d1d9", muted: "#6e7681",
-  bid: [38, 166, 154], ask: [239, 83, 80], wallBid: "#3fe0c5", wallAsk: "#ff6b66",
+  bg: "#141414", grid: "rgba(255,255,255,0.04)", text: "#c9d1d9", muted: "#6e7681",
+  bid: [102, 228, 102], ask: [160, 123, 193], wallBid: "#b6f7b6", wallAsk: "#dcc0ff",
   price: "#e6edf3", last: "#e3b341", vol: "rgba(140,150,170,0.28)",
 };
 const FLASH_MS = 800;
@@ -219,7 +219,7 @@ export class Ladder {
       if (r === lastRow) { ctx.fillStyle = C.last; ctx.fillRect(xs[2] + 1, y + 1, colW(2) - 2, rowH - 2); }
       ctx.font = `${r === lastRow ? "700 " : ""}${fs}px ${MONO}`;
       ctx.textAlign = "center";
-      ctx.fillStyle = r === lastRow ? "#0b0e13" : C.price;
+      ctx.fillStyle = r === lastRow ? "#141414" : C.price;
       ctx.fillText(price.toFixed(Math.max(f.precision, decimals(this.group))), xs[2] + colW(2) / 2, cy);
       // numbers
       ctx.font = `${fs}px ${MONO}`;

@@ -11,7 +11,7 @@ LIVE_DIR = DATA_DIR / "live"          # trades fetched live for days without an 
 TMP_DIR = DATA_DIR / "tmp"
 WEB_DIR = ROOT / "web"                # built frontend (shipped, no Node needed)
 
-VERSION = "v1.1-tony1"
+VERSION = "v1.1-tony2"
 
 HOST = "127.0.0.1"
 # Set ORDERFLOW_PORT to run a second copy (e.g. an older version) side by side.

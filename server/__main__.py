@@ -59,11 +59,11 @@ def main() -> None:
             continue
         if info.get("root") == str(config.ROOT):
             url = f"http://localhost:{port}/"
-            print(f"StrixCharts {config.VERSION} is already running at {url}")
+            print(f"TonyFlowCharts {config.VERSION} is already running at {url}")
             if open_browser:
                 webbrowser.open(url)
             return
-        print(f"  Port {port} is used by another StrixCharts copy ({info.get('version', 'older version')}); trying {port + 1}.")
+        print(f"  Port {port} is used by another StrixCharts / TonyFlowCharts copy ({info.get('version', 'older version')}); trying {port + 1}.")
         port += 1
 
     url = f"http://localhost:{port}/"
@@ -85,7 +85,7 @@ def main() -> None:
     from .oi import refresh_ticks
     refresh_ticks()
 
-    print(f"\n  StrixCharts {config.VERSION} is running at {url}\n  Keep this window open. Close it to stop the app.\n")
+    print(f"\n  TonyFlowCharts {config.VERSION} is running at {url}\n  Keep this window open. Close it to stop the app.\n")
     logging.getLogger("asyncio").addFilter(QuietDisconnects())
     uvicorn.run("server.app:app", host=config.HOST, port=port, log_level="warning")
 

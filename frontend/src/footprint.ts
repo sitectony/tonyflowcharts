@@ -244,12 +244,12 @@ export interface FootprintOptions extends CustomSeriesOptions {
 }
 
 const COL = {
-  up: "#26a69a",
-  down: "#ef5350",
-  buy: [38, 166, 154] as const,
-  sell: [239, 83, 80] as const,
-  buyImb: "#2fe0b9",
-  sellImb: "#ff6b68",
+  up: "#66e466",
+  down: "#a07bc1",
+  buy: [102, 228, 102] as const,
+  sell: [160, 123, 193] as const,
+  buyImb: "#b6f7b6",
+  sellImb: "#dcc0ff",
   poc: "#e3b341",
   text: "#e6edf3",
   textDim: "#59626e",
@@ -391,7 +391,7 @@ function drawFootprint(
     if (numA > 0.01) {
       ctx.globalAlpha = numA;
       // solid backing: profile bars behind the cells must not disturb the numbers
-      ctx.fillStyle = "#0b0e13";
+      ctx.fillStyle = "#141414";
       ctx.fillRect(cx0, yTop, cx1 - cx0, h + gap);
       // shading = volume (softer); imbalance = bright edge marker + bold coloured number
       ctx.fillStyle = rgba(COL.sell, 0.05 + 0.3 * (s / fp.maxSide));

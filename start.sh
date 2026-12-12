@@ -29,9 +29,9 @@ for a in "$@"; do
   esac
 done
 
-[ -t 1 ] && printf '\033]0;StrixCharts\007'   # window title
+[ -t 1 ] && printf '\033]0;TonyFlowCharts\007'   # window title
 echo
-echo "  StrixCharts - order flow charts for Binance USDT-M futures"
+echo "  TonyFlowCharts - order flow charts for Binance USDT-M futures (based on StrixCharts)"
 echo "  and for any market from your own trade files"
 echo "  ---------------------------------------------------------"
 echo
@@ -69,7 +69,7 @@ find_python() {
 uv_setup() {  # uv_setup <uv> [uv venv options]: make .venv if needed, install the components
   local uv="$1"; shift
   if ! venv_ok; then
-    echo "  Setting up a private Python for StrixCharts (one time only)..."
+    echo "  Setting up a private Python for TonyFlowCharts (one time only)..."
     rm -rf .venv
     "$uv" venv --quiet --python 3.13 "$@" .venv || return 1
   fi
@@ -79,7 +79,7 @@ uv_setup() {  # uv_setup <uv> [uv venv options]: make .venv if needed, install t
 
 pip_setup() {  # pip_setup <python>
   if ! venv_ok; then
-    echo "  Setting up a private Python for StrixCharts with $1 (one time only)..."
+    echo "  Setting up a private Python for TonyFlowCharts with $1 (one time only)..."
     rm -rf .venv
     "$1" -m venv .venv || return 1
   fi
@@ -173,7 +173,7 @@ fi
 status=$?
 if [ $status -ne 0 ] && [ $status -ne 130 ]; then   # (130 = stopped with Ctrl+C)
   echo
-  echo "  StrixCharts stopped because of an error (see the messages above)."
+  echo "  TonyFlowCharts stopped because of an error (see the messages above)."
   echo "  Start it again the same way. If it keeps happening, the messages"
   echo "  above say what went wrong."
   echo
