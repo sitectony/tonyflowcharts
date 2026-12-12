@@ -37,12 +37,10 @@ jobs:
           D="$D"
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
-              pg.goto("http://127.0.0.1:8765/"); pg.wait_for_timeout(2500); pg.screenshot(path="s0.png")
-              pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=5m&panes=vol,cvd,oi&fp=0&pf=1&vw=1")
-              pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(45000); pg.screenshot(path="s1.png")
-              pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=1m&panes=delta,oi&fp=1&bub=1")
-              pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(15000)
-              pg.mouse.wheel(0, -1500); pg.wait_for_timeout(1500); pg.screenshot(path="s2.png")
+              import datetime
+              f=int(datetime.datetime.fromisoformat(D+"T14:30:00+00:00").timestamp())
+              pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=1m&panes=cvd,oi&fp=1&pf=1&pp=vis&pt=ba&from={f}&to={f+1500}")
+              pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(50000); pg.screenshot(path="s3.png")
               b.close()
           P
           python shot.py; tail -20 server.log
