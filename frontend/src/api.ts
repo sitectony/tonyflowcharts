@@ -192,3 +192,8 @@ export const cancelReplayFill = (symbol: string) =>
   request<LiveStatus>("/api/live/replay_cancel", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol }),
   });
+
+/** Open interest from Binance (TonyFlowCharts): t = UTC seconds, oi = open contracts (coins). */
+export interface OpenInterest { t: number[]; oi: number[]; period?: string; note?: string | null }
+export const getOi = (symbol: string, t_from: number, t_to: number, tf: number) =>
+  request<OpenInterest>(`/api/oi?${new URLSearchParams({ symbol, t_from: String(Math.floor(t_from)), t_to: String(Math.ceil(t_to)), tf: String(tf) })}`);

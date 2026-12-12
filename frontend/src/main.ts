@@ -639,6 +639,10 @@ function showCandles(c: Candles, all: Candles = c) {
   fpSeries.setData(toFPBars(c));
   const tick = meta.symbols[symbol].tick;
   fpCtrl.setContext({ symbol, start, end, tf, tfSeconds: candlesTf, tick }, c.t);
+  panes.oiContext = {
+    symbol, tf: candlesTf, binance: !isLocal(symbol),
+    until: isLive(replay) ? Date.now() / 1000 : end ? Date.parse(`${end}T00:00:00Z`) / 1000 + 86400 : undefined,
+  };
   panes.setData(c);
   maLayer.setData(all, all.t.length - c.t.length);
   drawings.load(symbol);
@@ -889,6 +893,7 @@ function tickLive() {
   }
   const lr = chart.timeScale().getVisibleLogicalRange();
   els.lvLatest.classList.toggle("hidden", !lr || lr.to >= n - 1);
+  panes.liveTick(); // (open interest: new points every few seconds)
 }
 
 /** The newest day whose archive is normally out (they appear around 07:00-08:30 UTC). */

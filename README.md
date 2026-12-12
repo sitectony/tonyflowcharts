@@ -3,12 +3,17 @@
 <img src="frontend/public/owl-192.png" width="96" align="right" alt="StrixCharts owl">
 
 
+> **TonyFlowCharts** is a modified copy of StrixCharts by Strix Systems (see the original links below and the
+> [Licence](#licence), which this copy keeps). Changes in this copy:
+> - more Binance symbols: **ZECUSDT**, **HYPEUSDT** and **LITUSDT** (Lighter); their tick sizes are read from Binance at start;
+> - an **Open Interest** pane (Binance open interest; history for the last 30 days, live updates every few seconds).
+
 Free order flow charts: Binance USDT-M futures (history, replay, live), and any market from
 [your own trade files](#your-own-data) (history and replay).
 
 Footprint candles, big trades, volume / delta / CVD, VWAP, volume profiles, moving averages, drawing tools and a
 bar-by-bar replay for both; live charts, an order book ladder (DOM) and a liquidity heatmap (beta) for the Binance
-symbols (BTCUSDT, ETHUSDT and SOLUSDT). It runs on your own computer and shows in your web browser.
+symbols (BTCUSDT, ETHUSDT, SOLUSDT, ZECUSDT, HYPEUSDT and LITUSDT). It runs on your own computer and shows in your web browser.
 No account, no subscription, nothing to install system-wide.
 
 Made by Strix Systems: videos on order flow trading at **[youtube.com/@strix.systems](https://www.youtube.com/@strix.systems)**.
@@ -235,7 +240,10 @@ app; your files stay where they are.
   reset or "00:00 UTC", that stays UTC whatever time zone is shown.
 - Switch timeframes with the buttons (5s to 1d). The visible time window is kept.
 - Panes under the chart: **Volume** (buy volume green, sell volume red, stacked), **Delta** (buy minus sell
-  per candle) and **CVD** (cumulative volume delta, drawn as candles with the real intrabar high/low).
+  per candle) and **CVD** (cumulative volume delta, drawn as candles with the real intrabar high/low), and
+  **Open Interest** (Binance symbols only: open contracts at the close of each candle, with the change from the
+  candle before; Binance keeps this history for the last 30 days, in 5-minute steps, and live mode adds a new
+  point every few seconds).
   Click the pane buttons to show or hide them; drag the line between panes to resize.
   **CVD** can run from the start of the loaded range or reset at 00:00 UTC every day (the small ▾ next to **CVD**).
 - **Footprint** (button in the toolbar) turns every candle into bid x ask volume per price row:

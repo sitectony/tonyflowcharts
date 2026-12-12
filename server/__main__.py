@@ -82,6 +82,9 @@ def main() -> None:
     if freed:
         print(f"  Freed {freed / 1e6:.0f} MB of downloads that were already converted.")
 
+    from .oi import refresh_ticks
+    refresh_ticks()
+
     print(f"\n  StrixCharts {config.VERSION} is running at {url}\n  Keep this window open. Close it to stop the app.\n")
     logging.getLogger("asyncio").addFilter(QuietDisconnects())
     uvicorn.run("server.app:app", host=config.HOST, port=port, log_level="warning")

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import archive, bars, live, local, store
+from . import archive, bars, live, local, oi, store
 from .config import DATA_DIR, MAX_DAYS, ROOT, SYMBOLS, TEST_HOOKS, TIMEFRAMES, VERSION, WEB_DIR
 
 app = FastAPI(title="StrixCharts")
@@ -115,6 +115,14 @@ def get_candles(symbol: str, start: date, end: date, tf: str = "1m", cvd: str = 
         return JSONResponse(bars.candles(symbol, start, end, TIMEFRAMES[tf], cvd))
     except FileNotFoundError as e:
         raise HTTPException(409, str(e))
+
+
+@app.get("/api/oi")
+async def get_oi(symbol: str, t_from: int, t_to: int, tf: int = 60):
+    """Open interest (Binance) between two UTC times in seconds; tf = candle seconds (picks the history period)."""
+    if symbol not in SYMBOLS:
+        raise HTTPException(400, f"Unknown symbol {symbol}")
+    return await oi.series(symbol, t_from, t_to, tf)
 
 
 @app.get("/api/footprint")

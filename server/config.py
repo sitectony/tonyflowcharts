@@ -11,7 +11,7 @@ LIVE_DIR = DATA_DIR / "live"          # trades fetched live for days without an 
 TMP_DIR = DATA_DIR / "tmp"
 WEB_DIR = ROOT / "web"                # built frontend (shipped, no Node needed)
 
-VERSION = "v1.1"
+VERSION = "v1.1-tony1"
 
 HOST = "127.0.0.1"
 # Set ORDERFLOW_PORT to run a second copy (e.g. an older version) side by side.
@@ -38,6 +38,11 @@ SYMBOLS = {
     "BTCUSDT": {"tick": 0.1, "precision": 1, "source": "binance", "point_value": 1},
     "ETHUSDT": {"tick": 0.01, "precision": 2, "source": "binance", "point_value": 1},
     "SOLUSDT": {"tick": 0.01, "precision": 2, "source": "binance", "point_value": 1},
+    # Added in TonyFlowCharts. Their tick sizes are read from Binance at start (see oi.refresh_ticks);
+    # the values here are only used when Binance cannot be reached.
+    "ZECUSDT": {"tick": 0.01, "precision": 2, "source": "binance", "point_value": 1, "tick_from_exchange": True},
+    "HYPEUSDT": {"tick": 0.001, "precision": 3, "source": "binance", "point_value": 1, "tick_from_exchange": True},
+    "LITUSDT": {"tick": 0.0001, "precision": 4, "source": "binance", "point_value": 1, "tick_from_exchange": True},
 }
 # Symbols from trade files on your own disk are added to this at start and by the app's "Local data" dialog
 # (source "local", see local.py). point_value = money per 1.00 of price for one contract / coin.
