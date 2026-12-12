@@ -1,0 +1,49 @@
+name: ui screenshot
+on: { push: { branches: [ui-shot] } }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt playwright && python -m playwright install --with-deps chromium >/dev/null
+      - name: mock OI + shots
+        run: |
+          cat > mock.py <<'P'
+          import math
+          from fastapi import FastAPI
+          import uvicorn
+          app = FastAPI()
+          @app.get("/futures/data/openInterestHist")
+          def h(symbol: str, period: str, startTime: int, endTime: int, limit: int = 500):
+              out = []; t = startTime - startTime % 300000
+              while t <= endTime and len(out) < limit:
+                  v = 80000 + 3000 * math.sin(t / 3.6e6) + 800 * math.sin(t / 7e5)
+                  out.append({"symbol": symbol, "sumOpenInterest": str(v), "sumOpenInterestValue": "0", "timestamp": t}); t += 300000
+              return out
+          @app.get("/fapi/v1/exchangeInfo")
+          def e(): return {"symbols": []}
+          uvicorn.run(app, host="127.0.0.1", port=8790, log_level="warning")
+          P
+          python mock.py &
+          sleep 3
+          ORDERFLOW_BINANCE_REST=http://127.0.0.1:8790 python -m server --no-browser > server.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8765/api/health >/dev/null && break; sleep 1; done
+          D=$(date -d '3 days ago' +%F)
+          cat > shot.py <<P
+          from playwright.sync_api import sync_playwright
+          D="$D"
+          with sync_playwright() as p:
+              b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
+              pg.goto("http://127.0.0.1:8765/"); pg.wait_for_timeout(2500); pg.screenshot(path="s0.png")
+              pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=5m&panes=vol,cvd,oi&fp=0&pf=1&vw=1")
+              pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(45000); pg.screenshot(path="s1.png")
+              pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=1m&panes=delta,oi&fp=1&bub=1")
+              pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(15000)
+              pg.mouse.wheel(0, -1500); pg.wait_for_timeout(1500); pg.screenshot(path="s2.png")
+              b.close()
+          P
+          python shot.py; tail -20 server.log
+      - uses: actions/upload-artifact@v4
+        with: { name: shots, path: "s*.png" }
