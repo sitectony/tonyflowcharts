@@ -42,7 +42,7 @@ jobs:
               pg.goto(f"http://127.0.0.1:8765/?symbol=BTCUSDT&start={D}&end={D}&tf=1m&panes=cvd,oi&fp=1&pf=1&pp=vis&pt=ba&from={f}&to={f+1500}")
               pg.wait_for_timeout(1500); pg.click("#load"); pg.wait_for_timeout(50000)
               pg.mouse.move(1300, 300)
-              for _ in range(14):
+              for _ in range(40):
                   pg.mouse.wheel(0, -300); pg.wait_for_timeout(250)
               pg.wait_for_timeout(4000); pg.screenshot(path="s3.png")
               b.close()
