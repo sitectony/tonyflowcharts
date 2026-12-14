@@ -572,3 +572,24 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .foot-link.yt-link { color: var(--up); }
 .foot-credit { color: var(--muted); font-size: 11px; }
 .statusbar { background: var(--panel); }
+
+/* ======================================================================
+   TonyFlowCharts web (the website build): live only. No dates, no Load, no history/replay switch,
+   no trade files from this computer, no help page of the desktop app.
+   ====================================================================== */
+.web .tb-data .date-field, .web #load, .web #local-btn, .web #mode-switch, .web #rp-toggle, .web #lv-toggle,
+.web .foot-help, .web .replay-bar:not(.live-bar), .web #rp-pick { display: none !important; }
+.web .toolbar > .tb-data { --tb-order: 2; }
+
+/* phones: bigger touch targets, the live bar in one tidy block, no text selection while dragging the chart */
+@media (pointer: coarse) {
+  .web .btn { min-height: 32px; }
+  .web .tf-group .btn { min-height: 28px; }
+  .web .chart-wrap { touch-action: none; -webkit-user-select: none; user-select: none; }
+}
+@media (max-width: 760px) {
+  .web .live-bar { font-size: 12px; gap: 6px 10px; padding: 5px 10px; }
+  .web .live-bar .lv-notice { flex-basis: 100%; }
+  .web .dom { display: none !important; }
+  .web #dom-toggle { display: none !important; }
+}

@@ -1,0 +1,66 @@
+# TEMPORARY test of TonyFlowCharts web against a stand-in for Binance (screenshots go back to this branch).
+name: web test
+permissions: { contents: write }
+on: { push: { branches: [web], paths-ignore: ["shots/**"] } }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: typecheck + builds
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          VITE_BINANCE_REST=http://127.0.0.1:8790 VITE_BINANCE_WS_MARKET=ws://127.0.0.1:8790/market/ws VITE_BINANCE_WS_PUBLIC=ws://127.0.0.1:8790/public/ws npm run build:web
+      - name: stand-in Binance
+        run: |
+          pip install -q -r requirements.txt numpy playwright && python -m playwright install --with-deps chromium >/dev/null
+          D=$(date -d '2 days ago' +%F)
+          curl -sfo /tmp/day.zip "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$D.zip"
+          cp tests/standin/mock_binance.py /tmp/mock.py
+          sed -i 's/^app = FastAPI()$/app = FastAPI()\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], expose_headers=["x-mbx-used-weight-1m"])/' /tmp/mock.py
+          cd /tmp && nohup python mock.py zip /tmp/day.zip 0 "${D}T14:00:00" > /tmp/mock.log 2>&1 &
+          for i in $(seq 90); do sleep 1; curl -s localhost:8790/ctl/stats >/dev/null && break; done
+          curl -s localhost:8790/fapi/v1/time; echo
+          cd dist-web && nohup python -m http.server 8000 > /tmp/http.log 2>&1 &
+          sleep 2
+      - name: screenshots
+        run: |
+          mkdir -p shots
+          cat > shot.py <<'P'
+          from playwright.sync_api import sync_playwright
+          log = []
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              pg = b.new_page(viewport={"width": 1600, "height": 900})
+              pg.on("console", lambda m: log.append(f"[desk {m.type}] {m.text}"))
+              pg.on("pageerror", lambda e: log.append(f"[desk pageerror] {e}"))
+              pg.goto("http://127.0.0.1:8000/?tf=1m&panes=vol,cvd&fp=1")
+              pg.wait_for_timeout(15000); pg.screenshot(path="shots/d1.png")
+              pg.wait_for_timeout(60000)
+              pg.mouse.move(1200, 350)
+              for _ in range(30):
+                  pg.mouse.wheel(0, -300); pg.wait_for_timeout(150)
+              pg.wait_for_timeout(3000); pg.screenshot(path="shots/d2.png")
+              ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+              m = ctx.new_page()
+              m.on("console", lambda x: log.append(f"[mob {x.type}] {x.text}"))
+              m.on("pageerror", lambda e: log.append(f"[mob pageerror] {e}"))
+              m.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd")
+              m.wait_for_timeout(20000); m.screenshot(path="shots/m1.png")
+              m.click("#tb-more"); m.wait_for_timeout(800); m.screenshot(path="shots/m2.png")
+              b.close()
+          open("shots/log.txt", "w").write("\n".join(log))
+          P
+          python shot.py || true
+          tail -30 /tmp/mock.log > shots/mock.txt; curl -s localhost:8790/ctl/stats >> shots/mock.txt
+      - name: send back
+        run: |
+          git config user.name bot; git config user.email bot@x
+          git add shots && git commit -qm shots && git push -q origin HEAD:web

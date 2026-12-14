@@ -1,4 +1,7 @@
 import { decodeFeed, type BigTrades, type Feed, type Minutes } from "./engine";
+import { WEB } from "./mode";
+import { webLiveFeed, webLiveMinutes, webLivePlan, webLiveUpto, webMeta, webSetLiveFill } from "./web/service";
+import { webOi } from "./web/oi";
 export type { BigTrades } from "./engine";
 
 export interface SymbolInfo {
@@ -30,6 +33,7 @@ export interface Candles {
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  if (WEB) throw new Error("Not available in the web version (history and replay are in the desktop app)");
   let res: Response;
   try {
     res = await fetch(url, init);
@@ -44,7 +48,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export const getMeta = () => request<Meta>("/api/symbols");
+export const getMeta = () => (WEB ? webMeta() : request<Meta>("/api/symbols"));
 
 // ---- local data (trade files on this computer)
 export interface LocalPreview {
@@ -72,8 +76,9 @@ export const getCandles = (symbol: string, start: string, end: string, tf: strin
   request<Candles>(`/api/candles?${new URLSearchParams({ symbol, start, end, tf, cvd })}`);
 
 /** Big orders (all fills of one aggressor side in one millisecond), column-wise. t in milliseconds. */
-export const getBigTrades = (symbol: string, start: string, end: string) =>
-  request<BigTrades>(`/api/bigtrades?${new URLSearchParams({ symbol, start, end })}`);
+export const getBigTrades = (symbol: string, start: string, end: string) => WEB
+  ? Promise.resolve<BigTrades>({ t: [], sell: [], q: [], n: [], p: [], pmin: [], pmax: [], days: [] })
+  : request<BigTrades>(`/api/bigtrades?${new URLSearchParams({ symbol, start, end })}`);
 
 /** VWAP + standard deviation at each candle close. Values before full_from are incomplete (rolling warm-up). */
 export interface VwapData { t: number[]; vwap: (number | null)[]; sd: (number | null)[]; full_from: number }
@@ -85,8 +90,9 @@ export const getVwap = (symbol: string, start: string, end: string, tf: string, 
 export interface ProfileData { from: number; to: number; row: number; r0: number; b: ArrayLike<number>; s: ArrayLike<number> }
 
 export const getProfiles = (symbol: string, start: string, end: string, row: number, ranges: [number, number][],
-                             clip: { p0: number; p1: number } | null = null) =>
-  request<{ profiles: ProfileData[] }>(`/api/profiles?${new URLSearchParams({
+                             clip: { p0: number; p1: number } | null = null) => WEB
+  ? Promise.resolve({ profiles: ranges.map(([from, to]) => ({ from, to, row, r0: 0, b: [], s: [] })) })
+  : request<{ profiles: ProfileData[] }>(`/api/profiles?${new URLSearchParams({
     symbol, start, end, row: String(row), ranges: ranges.map(([a, b]) => `${a}-${b}`).join(","),
     ...(clip ? { p_from: String(clip.p0), p_to: String(clip.p1) } : {}),
   })}`);
@@ -94,8 +100,9 @@ export const getProfiles = (symbol: string, start: string, end: string, row: num
 /** Sparse footprint for candles starting in [from, to): rows r with buy (ask) b and sell (bid) s volume. */
 export interface FootprintChunk { row: number; t: number[]; off: number[]; r: number[]; b: number[]; s: number[] }
 
-export const getFootprint = (symbol: string, start: string, end: string, tf: string, row: number, from: number, to: number) =>
-  request<FootprintChunk>(`/api/footprint?${new URLSearchParams({
+export const getFootprint = (symbol: string, start: string, end: string, tf: string, row: number, from: number, to: number) => WEB
+  ? Promise.resolve<FootprintChunk>({ row, t: [], off: [], r: [], b: [], s: [] })
+  : request<FootprintChunk>(`/api/footprint?${new URLSearchParams({
     symbol, start, end, tf, row: String(row), t_from: String(from), t_to: String(to),
   })}`);
 
@@ -148,23 +155,24 @@ export interface LivePlan {
   strengths: Record<string, number>; floor_pct: number;
 }
 
-export const getLivePlan = (symbol: string, back: number) =>
+export const getLivePlan = (symbol: string, back: number) => WEB ? webLivePlan(symbol, back) :
   request<LivePlan>(`/api/live/plan?${new URLSearchParams({ symbol, back: String(back) })}`);
 
-export const getLiveFeed = async (symbol: string, dp: number, dq: number, from: number, to: number): Promise<Feed> =>
-  decodeFeed(await binary(`/api/live/feed?${new URLSearchParams({
+export const getLiveFeed = async (symbol: string, dp: number, dq: number, from: number, to: number): Promise<Feed> => WEB
+  ? webLiveFeed(symbol, dp, dq, from, to)
+  : decodeFeed(await binary(`/api/live/feed?${new URLSearchParams({
     symbol, dp: String(dp), dq: String(dq), t_from: String(from), t_to: String(to),
   })}`), dp, dq);
 
 export const getLiveMinutes = async (symbol: string, dp: number, dq: number, from: number, to: number) => {
-  const m = await request<Minutes & { dp: number; dq: number }>(`/api/live/minutes?${new URLSearchParams({
+  const m = WEB ? await webLiveMinutes(symbol, dp, dq, from, to) : await request<Minutes & { dp: number; dq: number }>(`/api/live/minutes?${new URLSearchParams({
     symbol, dp: String(dp), dq: String(dq), t_from: String(from), t_to: String(to),
   })}`);
   if (m.dp !== dp || m.dq !== dq) throw new Error(`1-minute candles came in other units than asked for (${m.dp}/${m.dq})`);
   return m as Minutes;
 };
 
-export const setLiveFill = (symbol: string, hours: number | null) =>
+export const setLiveFill = (symbol: string, hours: number | null) => WEB ? webSetLiveFill(symbol, hours) :
   request<LiveStatus>("/api/live/fill", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, hours }),
   });
@@ -180,13 +188,14 @@ export const prepareReplay = (symbol: string, start: string, end: string) =>
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, start, end }),
   });
 
-export const getLiveUpto = (symbol: string) =>
+export const getLiveUpto = (symbol: string) => WEB ? webLiveUpto(symbol) :
   request<{ upto: number; connected: boolean }>(`/api/live/upto?${new URLSearchParams({ symbol })}`);
 
 /** Low/high of the market after a history range until now (whether untested POCs were traded again later). */
 export interface AfterRange { interval: string | null; t: number[]; lo: number[]; hi: number[] }
-export const getAfterRange = (symbol: string, end: string) =>
-  request<AfterRange>(`/api/after_range?${new URLSearchParams({ symbol, end })}`);
+export const getAfterRange = (symbol: string, end: string) => WEB
+  ? Promise.resolve<AfterRange>({ interval: null, t: [], lo: [], hi: [] })
+  : request<AfterRange>(`/api/after_range?${new URLSearchParams({ symbol, end })}`);
 
 export const cancelReplayFill = (symbol: string) =>
   request<LiveStatus>("/api/live/replay_cancel", {
@@ -195,5 +204,5 @@ export const cancelReplayFill = (symbol: string) =>
 
 /** Open interest from Binance (TonyFlowCharts): t = UTC seconds, oi = open contracts (coins). */
 export interface OpenInterest { t: number[]; oi: number[]; period?: string; note?: string | null }
-export const getOi = (symbol: string, t_from: number, t_to: number, tf: number) =>
+export const getOi = (symbol: string, t_from: number, t_to: number, tf: number) => WEB ? webOi(symbol, t_from, t_to, tf) :
   request<OpenInterest>(`/api/oi?${new URLSearchParams({ symbol, t_from: String(Math.floor(t_from)), t_to: String(Math.ceil(t_to)), tf: String(tf) })}`);

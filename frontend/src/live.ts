@@ -12,6 +12,8 @@
 import { getLiveFeed, getLiveMinutes, getLivePlan, type LivePlan, type LiveStatus } from "./api";
 import { Engine, minutesFeed, slicesFromTrades, unitFactor, type Feed, type Trade } from "./engine";
 import { OrderBook } from "./book";
+import { WEB } from "./mode";
+import { webSocket } from "./web/service";
 
 const DAY = 86400;
 
@@ -116,16 +118,21 @@ export class Live {
   // ---------------------------------------------------------------- stream
   private connect() {
     if (this.closed) return;
-    const url = new URL(`/api/live/ws`, location.href);
-    url.protocol = url.protocol.replace("http", "ws");
-    url.searchParams.set("symbol", this.symbol);
-    if (this.lastId !== null) url.searchParams.set("after", String(this.lastId));
-    const ws = this.ws = new WebSocket(url);
-    ws.onmessage = (m) => this.message(JSON.parse(m.data));
+    let ws: WebSocket;
+    if (WEB) { // (TonyFlowCharts web: this page itself talks to Binance, see web/service.ts)
+      ws = this.ws = webSocket(this.symbol, this.lastId) as unknown as WebSocket;
+    } else {
+      const url = new URL(`/api/live/ws`, location.href);
+      url.protocol = url.protocol.replace("http", "ws");
+      url.searchParams.set("symbol", this.symbol);
+      if (this.lastId !== null) url.searchParams.set("after", String(this.lastId));
+      ws = this.ws = new WebSocket(url);
+    }
+    ws.onmessage = (m) => this.message(typeof m.data === "string" ? JSON.parse(m.data) : m.data);
     ws.onopen = () => { if (this.book) { this.book.valid = false; this.send({ type: "book_on" }); } };
     ws.onclose = () => {
       if (this.closed || this.ws !== ws) return;
-      this.status = { ...(this.status ?? this.plan.status), connected: false, notice: "Lost the connection to the TonyFlowCharts server; reconnecting" };
+      this.status = { ...(this.status ?? this.plan.status), connected: false, notice: WEB ? "Reconnecting to Binance" : "Lost the connection to the TonyFlowCharts server; reconnecting" };
       this.hooks.onStatus(this.status);
       this.reconnectTimer = window.setTimeout(() => this.connect(), 1500);
     };

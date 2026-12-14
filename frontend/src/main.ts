@@ -1,3 +1,4 @@
+import { WEB } from "./mode";
 import "./style.css";
 import {
   CandlestickSeries, ColorType, CrosshairMode, createChart,
@@ -654,6 +655,7 @@ function showCandles(c: Candles, all: Candles = c) {
 /** Load (or reload) data for the current state, then restore a visible window if given. */
 async function loadView(view?: { from: number; to: number }) {
   if (replay) return loadReplayView(view);
+  if (WEB) { if (!state.live) startLive(view); return; } // (TonyFlowCharts web: live only)
   if (state.live) return; // live is starting: it shows the chart with the current settings when it is ready
   const { symbol, start, end, tf } = state;
   if (!start || !end) return setStatus("Choose a date range", true);
@@ -727,7 +729,10 @@ function timeToX(t: number): number | null {
   return x === null ? null : x + (l - b) * sp - sp / 2;
 }
 
+let webRetry: number | undefined;
+
 async function startLive(view?: { from: number; to: number }) {
+  clearTimeout(webRetry);
   const token = ++replayOpening;
   ++viewToken;
   setPicking(false);
@@ -805,6 +810,11 @@ async function startLive(view?: { from: number; to: number }) {
     els.lvProgress.style.width = "0%";
     els.lvNotice.textContent = msg;
     els.lvNotice.classList.add("bad");
+    if (WEB) { // nothing else to show: try again in a while
+      hideOverlay();
+      webRetry = window.setTimeout(() => { if (!isLive(replay)) startLive(); }, 10_000);
+      return;
+    }
     state.end = lastArchiveDay();
     if (!state.start || state.start > state.end) state.start = state.end;
     syncControls();
@@ -1824,8 +1834,8 @@ async function init() {
     pc: fromUrl.pc ?? [],
     rs: fromUrl.rs ?? 50,
     live: fromUrl.live ?? false,
-    ld: fromUrl.ld ?? 1,
-    lfh: fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
+    ld: WEB ? Math.min(fromUrl.ld ?? 0, 2) : fromUrl.ld ?? 1,
+    lfh: WEB ? (fromUrl.lfh === undefined || fromUrl.lfh === null ? 1 : Math.min(fromUrl.lfh, 8)) : fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
     dom: fromUrl.dom ?? false,
     mao: fromUrl.mao ?? false,
     hm: fromUrl.hm ?? false, // (beta: off until switched on)
@@ -1836,7 +1846,14 @@ async function init() {
     dw: fromUrl.dw ?? 300,
   };
   if (isLocal()) { state.live = false; fromUrl.live = undefined; }
-  for (let d = 0; d <= 30; d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
+  if (WEB) {
+    // live only: no history range, no replay, no files from this computer; filling is lighter (a browser)
+    document.body.classList.add("web");
+    state.live = true; fromUrl.live = true; fromUrl.start = undefined; fromUrl.rp = undefined;
+    for (const o of [...els.lvFill.options]) if (o.value === "all" || Number(o.value) > 8) o.remove();
+    if (matchMedia("(max-width: 760px)").matches) state.dom = false; // (on a phone the ladder would take half the chart)
+  }
+  for (let d = 0; d <= (WEB ? 2 : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
   for (const x of SPEEDS.includes(state.rs) ? SPEEDS : [...SPEEDS, state.rs].sort((m, n) => m - n)) {
     els.rpSpeed.add(new Option(x === 1 ? "1x (real time)" : `${x}x`, String(x)));
   }
