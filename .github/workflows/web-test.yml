@@ -48,6 +48,11 @@ jobs:
               for _ in range(30):
                   pg.mouse.wheel(0, -300); pg.wait_for_timeout(150)
               pg.wait_for_timeout(3000); pg.screenshot(path="shots/d2.png")
+              import urllib.request
+              urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8790/ctl/outage?secs=8", method="POST"))
+              pg.wait_for_timeout(4000); pg.screenshot(path="shots/d3-outage.png")
+              pg.wait_for_timeout(25000); pg.screenshot(path="shots/d4-after.png")
+              log.append("status: " + pg.inner_text("#live-bar"))
               ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
               m = ctx.new_page()
               m.on("console", lambda x: log.append(f"[mob {x.type}] {x.text}"))

@@ -1557,7 +1557,8 @@ function switchMode(target: Mode) {
 /** The footer's line on where the data on the chart comes from. */
 function syncSource() {
   document.getElementById("source")!.textContent = isLive(replay)
-    ? "Live · Binance USDT-M futures (fstream.binance.com), finished days from data.binance.vision"
+    ? WEB ? "Live · Binance USDT-M futures, straight from Binance in this browser"
+      : "Live · Binance USDT-M futures (fstream.binance.com), finished days from data.binance.vision"
     : isLocal() ? `Historical · ${state.symbol} from local files (${meta.symbols[state.symbol].folder ?? ""})`
     : "Historical · Binance USDT-M futures (data.binance.vision)";
 }
