@@ -1,0 +1,15 @@
+[desk error] Failed to load resource: the server responded with a status of 404 (File not found)
+status: Live · BTCUSDT
+delay 7 ms
+14:02:01
+Days back
+today only
+1 day
+2 days
+Fill last
+1 hour
+2 hours
+4 hours
+8 hours
+older time not filled
+[mob error] Failed to load resource: the server responded with a status of 404 (File not found)
