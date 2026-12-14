@@ -265,9 +265,11 @@ export class IndicatorPanes {
       const r = await getOi(ctx.symbol, from, Math.max(c.t[c.t.length - 1] + ctx.tf, ctx.until ?? 0), ctx.tf);
       if (key !== this.oiKey) return; // the chart changed meanwhile
       if (full || !this.oiT.length) { this.oiT = r.t; this.oiV = r.oi; }
-      else { // add the newer points
-        const last = this.oiT[this.oiT.length - 1];
-        for (let i = 0; i < r.t.length; i++) if (r.t[i] > last) { this.oiT.push(r.t[i]); this.oiV.push(r.oi[i]); }
+      else { // the answer replaces what was there from `from` on (history points may give way to live samples)
+        let k = this.oiT.length;
+        while (k > 0 && this.oiT[k - 1] >= from) k--;
+        this.oiT = this.oiT.slice(0, k).concat(r.t.filter((t) => t >= from));
+        this.oiV = this.oiV.slice(0, k).concat(r.oi.filter((_, i) => r.t[i] >= from));
       }
       this.oiNote = r.note ?? null;
     } catch (e) {
