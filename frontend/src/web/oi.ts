@@ -7,6 +7,8 @@ import type { OpenInterest } from "../api";
 import { REST } from "./binance";
 
 const HIST_DAYS = 29;
+const KEEP_MS = 86_400_000;   // live samples kept (also in this browser's storage, so a reopened page keeps them)
+const NEAR_MS = 90_000;       // a 5-minute history point is used only where no live sample is this close
 const LIVE_POLL_MS = 5000;
 const ACTIVE_MS = 120_000;
 const PERIODS: [number, string][] = [[300, "5m"], [900, "15m"], [1800, "30m"], [3600, "1h"], [7200, "2h"], [14400, "4h"],
@@ -14,6 +16,39 @@ const PERIODS: [number, string][] = [[300, "5m"], [900, "15m"], [1800, "30m"], [
 
 const hist = new Map<string, { fetched: number; rows: [number, number][] }>();
 const live = new Map<string, [number, number][]>();
+const saved = new Map<string, number>();
+
+function samples(symbol: string): [number, number][] {
+  let rows = live.get(symbol);
+  if (!rows) {
+    rows = [];
+    try { rows = JSON.parse(localStorage.getItem(`tfc-oi-${symbol}`) ?? "[]"); } catch { /* none, or no storage */ }
+    rows = rows.filter((r) => r[0] > Date.now() - KEEP_MS);
+    live.set(symbol, rows);
+  }
+  return rows;
+}
+
+function store(symbol: string) {
+  if (Date.now() - (saved.get(symbol) ?? 0) < 30_000) return;
+  saved.set(symbol, Date.now());
+  try { localStorage.setItem(`tfc-oi-${symbol}`, JSON.stringify(live.get(symbol) ?? [])); } catch { /* full, or no storage */ }
+}
+
+/** Every live sample, and the 5-minute history points only where there are no live samples near them. */
+function merge(hist: [number, number][], rows: [number, number][], a: number, b: number) {
+  const out = new Map<number, number>();
+  for (const [ms, v] of rows) if (ms >= a && ms <= b) out.set(ms, v);
+  const keys = [...out.keys()].sort((x, y) => x - y);
+  for (const [ms, v] of hist) {
+    if (ms < a || ms > b) continue;
+    let lo = 0, hi = keys.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (keys[m] < ms) lo = m + 1; else hi = m; }
+    const near = (lo < keys.length && keys[lo] - ms < NEAR_MS) || (lo > 0 && ms - keys[lo - 1] < NEAR_MS);
+    if (!near) out.set(ms, v);
+  }
+  return out;
+}
 const active = new Map<string, number>();
 let poller: number | undefined;
 let blocked: string | null = null;
@@ -47,10 +82,11 @@ function watch(symbol: string) {
         const r = await fetch(`${REST}/fapi/v1/openInterest?symbol=${sym}`);
         if (!r.ok) continue;
         const x = await r.json();
-        const rows = live.get(sym) ?? [];
-        rows.push([Number(x.time), Number(x.openInterest)]);
-        while (rows.length && rows[0][0] < Date.now() - 2 * 86_400_000) rows.shift();
-        live.set(sym, rows);
+        const rows = samples(sym), ms = Number(x.time);
+        if (rows.length && ms <= rows[rows.length - 1][0]) continue; // (no newer value yet)
+        rows.push([ms, Number(x.openInterest)]);
+        while (rows.length && rows[0][0] < Date.now() - KEEP_MS) rows.shift();
+        store(sym);
       } catch { /* the next poll tries again */ }
     }
     if (!active.size) { clearInterval(poller); poller = undefined; }
@@ -71,10 +107,7 @@ export async function webOi(symbol: string, tFrom: number, tTo: number, tf: numb
   if (tFrom < now - HIST_DAYS * 86400) note ??= "Binance keeps open interest history only for the last 30 days";
   if (blocked && !pts.length) note = `Binance refuses open interest data from this location (${blocked})`;
   const a = (tFrom - 3600) * 1000, b = (tTo + 3600) * 1000;
-  const merged = new Map<number, number>();
-  for (const [ms, v] of pts) if (ms >= a && ms <= b) merged.set(ms, v);
-  const lastHist = merged.size ? Math.max(...merged.keys()) : 0;
-  for (const [ms, v] of live.get(symbol) ?? []) if (ms >= a && ms <= b && ms > lastHist) merged.set(ms, v);
+  const merged = merge(pts, samples(symbol), a, b);
   const keys = [...merged.keys()].sort((x, y) => x - y);
   return { t: keys.map((k) => k / 1000), oi: keys.map((k) => merged.get(k)!), period, note };
 }

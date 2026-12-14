@@ -9,18 +9,23 @@ Also: tick sizes of Binance symbols marked "tick_from_exchange" are read from ex
 from __future__ import annotations
 
 import asyncio
+import bisect
 import ssl
 import time
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import truststore
 
-from .config import BINANCE_REST, SYMBOLS
+from .config import BINANCE_REST, DATA_DIR, SYMBOLS
+
+OI_DIR = DATA_DIR / "oi"            # live samples, one file per symbol and UTC day ("ms,open interest" lines)
 
 HIST_DAYS = 29                      # Binance answers only for about the last 30 days
 LIVE_POLL_S = 5                     # seconds between live open interest samples
-LIVE_KEEP_S = 2 * 86400             # live samples kept in memory
+LIVE_KEEP_S = 3 * 86400             # live samples kept in memory (and loaded from data/oi at start)
+NEAR_MS = 90_000                    # a 5-minute history point is used only where no live sample is this close
 ACTIVE_S = 120                      # a symbol is polled while the browser asked about it this recently
 PERIODS = [(300, "5m"), (900, "15m"), (1800, "30m"), (3600, "1h"), (7200, "2h"), (14400, "4h"),
            (21600, "6h"), (43200, "12h"), (86400, "1d")]
@@ -102,14 +107,64 @@ async def _poll_loop() -> None:
                 r = await _http().get("/fapi/v1/openInterest", params={"symbol": sym})
                 if r.status_code == 200:
                     x = r.json()
-                    rows = _live.setdefault(sym, [])
-                    rows.append((int(x["time"]), float(x["openInterest"])))
+                    rows = _samples(sym)
+                    ms, v = int(x["time"]), float(x["openInterest"])
+                    if rows and ms <= rows[-1][0]:
+                        continue  # (no newer value yet)
+                    rows.append((ms, v))
+                    _save(sym, ms, v)
                     cut = int(now * 1000) - LIVE_KEEP_S * 1000
                     while rows and rows[0][0] < cut:
                         rows.pop(0)
             except (httpx.HTTPError, ValueError, KeyError):
                 pass
         await asyncio.sleep(LIVE_POLL_S)
+
+
+def _day(ms: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ms / 1000))
+
+
+def _samples(symbol: str) -> list[tuple[int, float]]:
+    """The live samples of a symbol; the first time, the ones of the last days are read back from data/oi."""
+    if symbol not in _live:
+        rows: list[tuple[int, float]] = []
+        now = int(time.time() * 1000)
+        for d in range(LIVE_KEEP_S // 86400, -1, -1):
+            f = OI_DIR / f"{symbol}-{_day(now - d * 86_400_000)}.csv"
+            try:
+                for line in f.read_text().splitlines():
+                    a, b = line.split(",")
+                    rows.append((int(a), float(b)))
+            except (OSError, ValueError):
+                continue
+        rows.sort()
+        _live[symbol] = [r for i, r in enumerate(rows) if i == 0 or r[0] != rows[i - 1][0]]
+    return _live[symbol]
+
+
+def _save(symbol: str, ms: int, v: float) -> None:
+    try:
+        OI_DIR.mkdir(parents=True, exist_ok=True)
+        with open(OI_DIR / f"{symbol}-{_day(ms)}.csv", "a") as f:
+            f.write(f"{ms},{v}\n")
+    except OSError:
+        pass  # (no disk: the samples still work for this run)
+
+
+def merge(hist: list[tuple[int, float]], live: list[tuple[int, float]], lo: int, hi: int) -> dict[int, float]:
+    """Every live sample (one every few seconds, kept since the chart first followed the symbol), and Binance's
+    5-minute history points only where there are no live samples (before that, or in a gap while it was closed)."""
+    out = {ms: v for ms, v in live if lo <= ms <= hi}
+    keys = sorted(out)
+    for ms, v in hist:
+        if not lo <= ms <= hi:
+            continue
+        i = bisect.bisect_left(keys, ms)
+        near = (i < len(keys) and keys[i] - ms < NEAR_MS) or (i > 0 and ms - keys[i - 1] < NEAR_MS)
+        if not near:
+            out[ms] = v
+    return out
 
 
 def _watch(symbol: str) -> None:
@@ -136,11 +191,7 @@ async def series(symbol: str, t_from: int, t_to: int, tf: int) -> dict:
     if _blocked and not pts:
         note = f"Binance refuses open interest data from this location ({_blocked})"
     lo, hi = (t_from - 3600) * 1000, (t_to + 3600) * 1000
-    merged = {ms: v for ms, v in pts if lo <= ms <= hi}
-    last_hist = max(merged) if merged else 0
-    for ms, v in _live.get(symbol, []):
-        if lo <= ms <= hi and ms > last_hist:
-            merged[ms] = v
+    merged = merge(pts, _samples(symbol), lo, hi)
     keys = sorted(merged)
     return {"t": [k / 1000 for k in keys], "oi": [merged[k] for k in keys], "period": period_for(tf)[1], "note": note}
 
