@@ -21,9 +21,9 @@ const saved = new Map<string, number>();
 function samples(symbol: string): [number, number][] {
   let rows = live.get(symbol);
   if (!rows) {
-    rows = [];
-    try { rows = JSON.parse(localStorage.getItem(`tfc-oi-${symbol}`) ?? "[]"); } catch { /* none, or no storage */ }
-    rows = rows.filter((r) => r[0] > Date.now() - KEEP_MS);
+    let got: [number, number][] = [];
+    try { got = JSON.parse(localStorage.getItem(`tfc-oi-${symbol}`) ?? "[]"); } catch { /* none, or no storage */ }
+    rows = Array.isArray(got) ? got.filter((r) => r[0] > Date.now() - KEEP_MS) : [];
     live.set(symbol, rows);
   }
   return rows;
