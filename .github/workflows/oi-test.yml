@@ -63,8 +63,8 @@ jobs:
               pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd,oi&fp=0&lfh=1")
               pg.wait_for_timeout(30000); pg.screenshot(path="shots/a-30s.png")
               pg.wait_for_timeout(240000); pg.screenshot(path="shots/b-4min.png")
-              pg.goto("http://127.0.0.1:8000/?tf=5m&panes=cvd,oi&fp=0&lfh=1")
-              pg.wait_for_timeout(30000); pg.screenshot(path="shots/c-5m.png")
+              pg.click("#timeframes button[data-tf='5m']"); pg.wait_for_timeout(8000); pg.screenshot(path="shots/c-5m.png")
+              pg.click("#timeframes button[data-tf='1m']"); pg.wait_for_timeout(12000); pg.screenshot(path="shots/d-back-1m.png")
               b.close()
           open("shots/log.txt", "w").write("\n".join(log))
           P
