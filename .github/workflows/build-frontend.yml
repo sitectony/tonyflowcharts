@@ -27,6 +27,7 @@ jobs:
           npm ci
           npm run typecheck
           npm run build
+          npm run build:web   # (only checks that the website build works; Cloudflare Pages builds the site itself)
       - name: Commit web/ if it changed
         run: |
           git config user.name "github-actions[bot]"

@@ -8,7 +8,9 @@
 > - more Binance symbols: **ZECUSDT**, **HYPEUSDT** and **LITUSDT** (Lighter); their tick sizes are read from Binance at start;
 > - an **Open Interest** pane, drawn as candles like CVD (Binance open interest; history for the last 30 days, live updates every few seconds);
 > - the TonyFlow look (graphite, green buyers, purple sellers), no start screen;
-> - archive downloads go on from where they stopped when the connection breaks.
+> - archive downloads go on from where they stopped when the connection breaks;
+> - **TonyFlowCharts web**: a website build (live only) that talks to Binance straight from the browser, also on
+>   phones. See [The web version](#the-web-version).
 
 Free order flow charts: Binance USDT-M futures (history, replay, live), and any market from
 [your own trade files](#your-own-data) (history and replay).
@@ -457,3 +459,19 @@ condition this is not "open source" in the official sense.
 
 Charts by [TradingView Lightweight Charts](https://www.tradingview.com/lightweight-charts/) (Apache License 2.0,
 © TradingView, Inc.).
+
+
+## The web version
+
+TonyFlowCharts web is the same chart as a website: no Python, no install, it opens on a phone too. It is live
+only (no history days, no replay, no trade files): the browser connects to Binance itself (public market data,
+no account), keeps the trade stream complete trade by trade, shows today (and up to 2 days back) from Binance's
+1-minute candles and fills the last 1 to 8 hours with single trades, so footprints, big trades and profiles work
+there too. Open interest, the DOM ladder and the heatmap work as in the app (no ladder and heatmap on phones).
+
+Build: `cd frontend && npm ci && npm run build:web` gives `frontend/dist-web`, a plain static site.
+Cloudflare Pages: root directory `frontend`, build command `npm run build:web`, output directory `dist-web`,
+environment variable `NODE_VERSION` = `22`.
+
+Binance does not give its futures data to some locations (the USA, for example): visitors there see a message
+instead of the chart.

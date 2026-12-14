@@ -572,3 +572,34 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .foot-link.yt-link { color: var(--up); }
 .foot-credit { color: var(--muted); font-size: 11px; }
 .statusbar { background: var(--panel); }
+
+/* ======================================================================
+   TonyFlowCharts web (the website build): live only. No dates, no Load, no history/replay switch,
+   no trade files from this computer, no help page of the desktop app.
+   ====================================================================== */
+.web .tb-data .date-field, .web #load, .web #local-btn, .web #mode-switch, .web #rp-toggle, .web #lv-toggle,
+.web .foot-help, .web .replay-bar:not(.live-bar), .web #rp-pick, .web #lv-exit { display: none !important; }
+.web .toolbar > .tb-data { --tb-order: 2; }
+
+/* phones: bigger touch targets, the live bar in one tidy block, no text selection while dragging the chart */
+@media (pointer: coarse) {
+  .web .btn { min-height: 32px; }
+  .web .tf-group .btn { min-height: 28px; }
+  .web .chart-wrap { touch-action: none; -webkit-user-select: none; user-select: none; }
+}
+@media (pointer: coarse) {
+  /* drawing with a finger fights with scrolling the chart: drawing stays a computer thing */
+  .web #draw-bar { display: none !important; }
+}
+@media (max-width: 760px) {
+  /* the live bar in one or two short rows: state, clock, the two choices without their labels */
+  .web .live-bar { gap: 4px 10px; padding: 4px 10px; }
+  .web .live-bar .sep, .web #lv-delay, .web .live-bar .field > span { display: none; }
+  .web .live-bar .field select { padding: 2px 4px; }
+  .web .live-bar .lv-fill-group { flex-wrap: nowrap; }
+  .web .lv-progress { width: 60px; }
+  .web .live-bar .lv-notice:empty { display: none; }
+  .web .live-bar .lv-notice { flex-basis: 100%; }
+  /* no ladder, no heatmap on a phone (no room, and they follow the order book all the time) */
+  .web .dom, .web #dom-toggle, .web #hm-split { display: none !important; }
+}

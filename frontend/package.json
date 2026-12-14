@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/engine.test.mjs"
+    "test": "node tests/engine.test.mjs",
+    "build:web": "vite build --mode web",
+    "dev:web": "vite --mode web"
   },
   "dependencies": {
     "lightweight-charts": "5.3.0"
