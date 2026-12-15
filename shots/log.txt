@@ -1,0 +1,59 @@
+[error] Failed to load resource: the server responded with a status of 404 (File not found)
+[log] [alerts] oi check: on=false busy=false since=1797362182621 sym=BTCUSDT min=5
+after load
+shot ok
+[log] [alerts] oi check: on=false busy=false since=1797362187798 sym=BTCUSDT min=5
+legend: BTCUSDT · 1m
+O 47929.0
+H 47937.7
+L 47925.0
+C 47937.6
++0.02%
+Trades 166
+[log] [alerts] oi poll BTCUSDT: 14 points
+[log] [alerts] oi t1=1797361800 k=12 tk=1797361500 W=60
+OI 200 erestHist?symbol=BTCUSDT&period=5m&startTime=1797300000000&endTime=1797362190298&limit=500 [{"symbol":"BTCUSDT","sumOpenInterest":"100285.077","sumOpenInterestValue":"0","timestamp":1797300000000},{"symbol":"BTCUSDT","sumOpenInterest":"100896.223","su
+[log] [alerts] oi check: on=false busy=false since=1797362192799 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100761.874","time":1797362193703}
+[log] [alerts] oi check: on=false busy=false since=1797362198048 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100761.208","time":1797362198703}
+[log] [alerts] oi check: on=false busy=false since=1797362203298 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100760.542","time":1797362203703}
+[log] [alerts] oi check: on=false busy=false since=1797362208548 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100759.875","time":1797362208703}
+[log] [alerts] oi check: on=false busy=false since=1797362213799 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100759.206","time":1797362213703}
+[log] [alerts] oi check: on=false busy=false since=1797362219048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362224298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362229548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362234798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362240048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362245298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362250548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362255798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362261048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362266298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362271548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362276798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362282048 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100149.732","time":1797362283703}
+[log] [alerts] oi check: on=false busy=false since=1797362287298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362292548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362297798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362303048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362308298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362313548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362318798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362324048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362329298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362334548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362339798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362345048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362350298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362355548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362360798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362366048 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362371298 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362376548 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362381798 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=false busy=false since=1797362387048 sym=BTCUSDT min=1
