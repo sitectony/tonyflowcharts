@@ -341,7 +341,7 @@ app; your files stay where they are.
     time are then filled in the background, newest first. The live bar shows one short line (bar, hours done of
     how many, speed); hover over it or click it for a panel with the hour being fetched, time left, when the last
     hour's footprints are ready, and Binance's request count, updated every second. **Fill last** sets how far back
-    (4 hours by default, or the whole gap). Once nothing is missing, the menu and progress bar make way for a check mark
+    (the whole gap by default, or only the last 1 to 24 hours). Once nothing is missing, the menu and progress bar make way for a check mark
     (hover it for what it means). Until then that time is striped on the chart (the live bar shows the key) and the note in the stripes says what is incomplete,
   - filling stays within 90% of what Binance allows per minute, counted the way Binance counts it (it reports the
     weight used with every answer, other programs on your connection included, so they slow the filling down). The
@@ -468,7 +468,7 @@ Charts by [TradingView Lightweight Charts](https://www.tradingview.com/lightweig
 TonyFlowCharts web is the same chart as a website: no Python, no install, it opens on a phone too. It is live
 only (no history days, no replay, no trade files): the browser connects to Binance itself (public market data,
 no account), keeps the trade stream complete trade by trade, shows today (and up to 2 days back) from Binance's
-1-minute candles and fills the last 1 to 24 hours with single trades, so footprints, big trades and profiles work
+1-minute candles and fills the gap with single trades (the whole gap by default, or the last 1 to 24 hours), so footprints, big trades and profiles work
 there too. Open interest, the DOM ladder and the heatmap work as in the app (no ladder and heatmap on phones).
 
 Build: `cd frontend && npm ci && npm run build:web` gives `frontend/dist-web`, a plain static site.

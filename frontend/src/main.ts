@@ -1839,7 +1839,8 @@ async function init() {
     rs: fromUrl.rs ?? 50,
     live: fromUrl.live ?? false,
     ld: WEB ? Math.min(fromUrl.ld ?? 0, 2) : fromUrl.ld ?? 1,
-    lfh: WEB ? (fromUrl.lfh === undefined || fromUrl.lfh === null ? 1 : Math.min(fromUrl.lfh, 24)) : fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
+    // (whole gap by default: today's profile, footprints and big trades need every trade since midnight UTC)
+    lfh: fromUrl.lfh === undefined ? null : WEB && fromUrl.lfh !== null ? Math.min(fromUrl.lfh, 24) : fromUrl.lfh,
     dom: fromUrl.dom ?? false,
     mao: fromUrl.mao ?? false,
     hm: fromUrl.hm ?? false, // (beta: off until switched on)
@@ -1854,7 +1855,6 @@ async function init() {
     // live only: no history range, no replay, no files from this computer; filling is lighter (a browser)
     document.body.classList.add("web");
     state.live = true; fromUrl.live = true; fromUrl.start = undefined; fromUrl.rp = undefined;
-    for (const o of [...els.lvFill.options]) if (o.value === "all") o.remove(); // (a browser fills up to 24 hours)
     if (matchMedia("(max-width: 760px)").matches) state.dom = false; // (on a phone the ladder would take half the chart)
   }
   for (let d = 0; d <= (WEB ? 2 : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));

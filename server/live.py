@@ -405,7 +405,7 @@ class LiveService:
         self.last_trade_at = 0.0
         self.files: dict[str, DayFiles] = {}
         self.range_from = 0          # earliest day the browsers look at
-        self.fill_hours: float | None = 4.0
+        self.fill_hours: float | None = None   # (the whole gap; the page sends its choice when it opens)
         self.starting: asyncio.Task | None = None
         self.book = DepthBook(self)  # followed only while a browser shows the ladder
         self.need_from: int | None = None
