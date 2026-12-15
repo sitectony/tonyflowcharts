@@ -56,6 +56,14 @@ jobs:
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
               pg.set_default_timeout(15000)
+              oireq = {"n": 0}
+              def onresp(r):
+                  if "penInterest" in r.url:
+                      oireq["n"] += 1
+                      if oireq["n"] <= 6 or oireq["n"] % 20 == 0:
+                          try: log.append(f"OI {r.status} {r.url[-90:]} {r.text()[:160]}")
+                          except Exception as e: log.append(f"OI {r.status} {r.url[-90:]} ({e})")
+              pg.on("response", onresp)
               pg.on("pageerror", lambda e: log.append(str(e)))
               pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}"))
               pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd&fp=0&pf=0&lfh=1")
