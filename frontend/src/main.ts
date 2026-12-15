@@ -24,6 +24,8 @@ import { Ladder, groupings } from "./ladder";
 import { DEFAULT_MAS, MaLayer, type MaSpec } from "./ma";
 import { Drawings, type Tool } from "./drawings";
 import { Heatmap } from "./heatmap";
+import { Alerts } from "./alerts";
+import { unlockSound } from "./notify";
 import { initLocalDialog } from "./localData";
 import { TIME_ZONES, fromWall, loadTimeZone, setTimeZone, timeZone, wallIso, wallIsoMs, zoneName } from "./tz";
 
@@ -652,6 +654,7 @@ function showCandles(c: Candles, all: Candles = c) {
   drawings.redraw();
   bubbles.setCandles(c.t, candlesTf);
   profiles.setContext({ symbol, start, end, tfSeconds: candlesTf, tick, precision: meta.symbols[symbol].precision }, c, all);
+  alerts?.setSymbol(symbol, meta.symbols[symbol].precision);
 }
 
 /** Load (or reload) data for the current state, then restore a visible window if given. */
@@ -906,6 +909,34 @@ function tickLive() {
   const lr = chart.timeScale().getVisibleLogicalRange();
   els.lvLatest.classList.toggle("hidden", !lr || lr.to >= n - 1);
   panes.liveTick(); // (open interest: new points every few seconds)
+  alerts?.check(candles.t, candles.h, candles.l, candles.c);
+}
+
+// ------------------------------------------------------------------ price alerts (TonyFlowCharts)
+let alerts: Alerts | null = null;
+
+function initAlerts() {
+  unlockSound();
+  alerts = new Alerts(candleSeries, {
+    count: $("al-count"), list: $("al-list"), price: $<HTMLInputElement>("al-price"), add: $<HTMLButtonElement>("al-add"),
+    sound: $<HTMLInputElement>("al-sound"), test: $<HTMLButtonElement>("al-test"), toast: $("al-toast"),
+    tgToken: $<HTMLInputElement>("al-tg-token"), tgChat: $<HTMLInputElement>("al-tg-chat"), tgFind: $<HTMLButtonElement>("al-tg-find"),
+    tgTest: $<HTMLButtonElement>("al-tg-test"), tgOn: $<HTMLInputElement>("al-tg-on"), tgStatus: $("al-tg-status"),
+  }, () => (candles && candles.c.length ? candles.c[candles.c.length - 1] : null));
+  if (meta && meta.symbols[state.symbol]) alerts.setSymbol(state.symbol, meta.symbols[state.symbol].precision);
+  $<HTMLButtonElement>("al-open").onclick = (e) => {
+    e.stopPropagation();
+    document.querySelector<HTMLButtonElement>('[data-pop="al-pop"]')!.click();
+  };
+  // Alt+A: an alert at the price under the cursor (as in TradingView)
+  window.addEventListener("keydown", (e) => {
+    if (!e.altKey || e.code !== "KeyA" || !lastCrosshair?.point || !meta) return;
+    const p = candleSeries.coordinateToPrice(lastCrosshair.point.y);
+    if (p === null) return;
+    e.preventDefault();
+    const tick = meta.symbols[state.symbol].tick;
+    alerts!.add(Math.round(p / tick) * tick);
+  });
 }
 
 /** The newest day whose archive is normally out (they appear around 07:00-08:30 UTC). */
@@ -1796,6 +1827,7 @@ function syncLocalDates(force = false) {
 async function init() {
   try {
     meta = await getMeta();
+    initAlerts();
   } catch (e) {
     setStatus((e as Error).message, true);
     return;
@@ -1839,7 +1871,8 @@ async function init() {
     rs: fromUrl.rs ?? 50,
     live: fromUrl.live ?? false,
     ld: WEB ? Math.min(fromUrl.ld ?? 0, 2) : fromUrl.ld ?? 1,
-    lfh: WEB ? (fromUrl.lfh === undefined || fromUrl.lfh === null ? 1 : Math.min(fromUrl.lfh, 24)) : fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
+    // (whole gap by default: today's profile, footprints and big trades need every trade since midnight UTC)
+    lfh: fromUrl.lfh === undefined ? null : WEB && fromUrl.lfh !== null ? Math.min(fromUrl.lfh, 24) : fromUrl.lfh,
     dom: fromUrl.dom ?? false,
     mao: fromUrl.mao ?? false,
     hm: fromUrl.hm ?? false, // (beta: off until switched on)
@@ -1854,7 +1887,6 @@ async function init() {
     // live only: no history range, no replay, no files from this computer; filling is lighter (a browser)
     document.body.classList.add("web");
     state.live = true; fromUrl.live = true; fromUrl.start = undefined; fromUrl.rp = undefined;
-    for (const o of [...els.lvFill.options]) if (o.value === "all") o.remove(); // (a browser fills up to 24 hours)
     if (matchMedia("(max-width: 760px)").matches) state.dom = false; // (on a phone the ladder would take half the chart)
   }
   for (let d = 0; d <= (WEB ? 2 : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
