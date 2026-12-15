@@ -429,7 +429,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .toolbar > .brand { --tb-order: 1; }
 .toolbar > .tb-data { --tb-order: 2; }
 .toolbar > .tb-mode { --tb-order: 3; }
-.toolbar > #dom-toggle, .toolbar > #hm-split { --tb-order: 4; }
+.toolbar > #al-split, .toolbar > #dom-toggle, .toolbar > #hm-split { --tb-order: 4; }
 .toolbar > .spacer { --tb-order: 5; }
 .toolbar > .settings { --tb-order: 6; }
 .toolbar > .tb-more { --tb-order: 7; }
