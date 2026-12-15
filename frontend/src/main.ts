@@ -851,7 +851,7 @@ function showLiveStatus(s: LiveStatus) {
   const hrs = (ms: number) => (ms / 3600000).toFixed(ms < 36000000 ? 1 : 0);
   els.lvFillText.textContent = f.left > 0
     ? `${hrs(f.done ?? 0)} of ${hrs(f.total)} h${f.speed > 0 ? ` · ${fmtSpeed(f.speed)}` : ""}`
-    : r.minutesOnly().length ? "older time not filled" : "";
+    : r.minutesOnly().length ? (state.lfh === null ? "older time not filled" : `filled the last ${state.lfh} h · earlier: choose "whole gap"`) : "";
   fillDetails(s);
   els.lvNotice.textContent = s.error ?? (Date.now() < recoveryNote.until ? recoveryNote.text : s.notice ?? "");
   els.lvNotice.classList.toggle("bad", !!s.error);

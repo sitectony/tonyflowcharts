@@ -609,7 +609,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #al-pop { min-width: 300px; width: 380px; max-width: calc(100vw - 16px); }
 #al-pop input[type="text"], #al-pop input[type="password"] { width: 150px; }
 #al-pop select { max-width: 190px; }
-.al-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; max-height: 180px; overflow-y: auto; }
+.al-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; max-height: 180px; overflow-y: auto; flex-shrink: 0; }
+.al-item { flex-shrink: 0; }
 .al-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; font-variant-numeric: tabular-nums; }
 .al-item > span { flex: 1; color: var(--gold); }
 .al-item.fired > span { color: var(--muted); }
