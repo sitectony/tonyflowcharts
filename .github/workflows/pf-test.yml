@@ -1,4 +1,4 @@
-# TEMPORARY: incomplete profiles in live (web build, stand-in for Binance at the real time).
+# TEMPORARY: the desktop app's live fill of today's gap, against a stand-in for Binance at the real time.
 name: pf test
 permissions: { contents: write }
 on: { push: { branches: [pf-test], paths-ignore: ["shots/**"] } }
@@ -12,89 +12,46 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - working-directory: frontend
-        run: |
-          npm ci && npm run typecheck
-          VITE_BINANCE_REST=http://127.0.0.1:8790 VITE_BINANCE_WS_MARKET=ws://127.0.0.1:8790/market/ws VITE_BINANCE_WS_PUBLIC=ws://127.0.0.1:8790/public/ws npm run build:web
+        run: npm ci && npm run build
       - run: |
           pip install -q -r requirements.txt numpy playwright && python -m playwright install --with-deps chromium >/dev/null
           D=$(date -d '2 days ago' +%F)
           curl -sfo /tmp/day.zip "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$D.zip"
           cp tests/standin/mock_binance.py /tmp/mock.py
-          sed -i 's/^app = FastAPI()$/app = FastAPI()\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], expose_headers=["x-mbx-used-weight-1m"])/' /tmp/mock.py
-          python - <<'Q'
-          p='/tmp/mock.py'; s=open(p).read()
-          s=s.replace('app = FastAPI()\n', '''app = FastAPI()
-          import math as _m
-          def _oi(ms):
-              return 100000 + 300*_m.sin(ms/1.9e6) + (600 if (ms//60000) % 6 >= 3 else 0)
-          @app.get("/futures/data/openInterestHist")
-          def _oih(symbol: str, period: str, startTime: int = 0, endTime: int = 0, limit: int = 30):
-              step = 300000; now = clock.now() - 120000
-              out = []; t = startTime - startTime % step + (step if startTime % step else 0)
-              while t <= min(endTime, now) and len(out) < limit:
-                  out.append({"symbol": symbol, "sumOpenInterest": f"{_oi(t):.3f}", "sumOpenInterestValue": "0", "timestamp": t}); t += step
-              return out
-          @app.get("/fapi/v1/openInterest")
-          def _oil(symbol: str):
-              t = clock.now(); return {"symbol": symbol, "openInterest": f"{_oi(t):.3f}", "time": t}
-          ''', 1)
-          open(p,'w').write(s)
-          Q
           NOW=$(date -u +%Y-%m-%dT%H:%M:%S)
-          cd /tmp && nohup python mock.py zip /tmp/day.zip 48 "$NOW" > /tmp/mock.log 2>&1 &
+          (cd /tmp && nohup python mock.py zip /tmp/day.zip 48 "$NOW" > /tmp/mock.log 2>&1 &)
           for i in $(seq 90); do sleep 1; curl -s localhost:8790/ctl/stats >/dev/null && break; done
-          cd $GITHUB_WORKSPACE/frontend/dist-web && nohup python -m http.server 8000 > /tmp/http.log 2>&1 &
-          sleep 2
-          cd $GITHUB_WORKSPACE && mkdir -p shots
+          ORDERFLOW_DATA_DIR=/tmp/appdata ORDERFLOW_BINANCE_REST=http://127.0.0.1:8790 ORDERFLOW_BINANCE_WS=ws://127.0.0.1:8790/market/ws \
+            ORDERFLOW_BINANCE_DEPTH_WS=ws://127.0.0.1:8790/public/ws ORDERFLOW_ARCHIVE_BASE=http://127.0.0.1:8790/archive \
+            nohup python -m server --no-browser > /tmp/server.log 2>&1 &
+          for i in $(seq 60); do curl -sf localhost:8765/api/health >/dev/null && break; sleep 1; done
+          mkdir -p shots
           cat > shot.py <<'P'
-          import re, signal, os
+          import json, time, urllib.request, signal, os
           from playwright.sync_api import sync_playwright
           log = []
           def bail(*a):
               open("shots/log.txt","w").write("\n".join(log + ["TIMEOUT"])); os._exit(1)
-          signal.signal(signal.SIGALRM, bail); signal.alarm(420)
+          signal.signal(signal.SIGALRM, bail); signal.alarm(900)
+          def status():
+              r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8765/api/live/upto?symbol=BTCUSDT"))
+              return r.read().decode()
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
-              pg.set_default_timeout(15000)
-              oireq = {"n": 0}
-              def onresp(r):
-                  if "penInterest" in r.url:
-                      oireq["n"] += 1
-                      if oireq["n"] <= 6 or oireq["n"] % 20 == 0:
-                          try: log.append(f"OI {r.status} {r.url[-90:]} {r.text()[:160]}")
-                          except Exception as e: log.append(f"OI {r.status} {r.url[-90:]} ({e})")
-              pg.on("response", onresp)
-              pg.on("pageerror", lambda e: log.append(str(e)))
-              pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}"))
-              pg.add_init_script("localStorage.setItem('tfc-debug','1')")
-              pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd&fp=0&pf=0&lfh=1")
-              pg.wait_for_timeout(5000); log.append("after load"); open("shots/log.txt","w").write("\n".join(log))
-              pg.screenshot(path="shots/al-load.png"); log.append("shot ok")
-              leg = ""
-              for i in range(30):
-                  pg.wait_for_timeout(2000); leg = pg.inner_text("#legend")
-                  if re.search(r"C\s+[0-9]", leg): break
-              log.append("legend: " + leg); pg.screenshot(path="shots/al-start.png")
-              open("shots/log.txt","w").write("\n".join(log))
-              c = float(re.search(r"C\s+([0-9.,]+)", leg).group(1).replace(",", ""))
-              pg.click("#al-open"); pg.wait_for_timeout(500)
-              pg.select_option("#al-big", "low"); pg.check("#al-oi-on"); pg.fill("#al-oi-pct", "0.3"); pg.press("#al-oi-pct", "Enter")
-              pg.select_option("#al-oi-min", "1"); pg.wait_for_timeout(300)
-              pg.screenshot(path="shots/al-0-menu.png")
-              pg.keyboard.press("Escape"); pg.mouse.click(1300, 600)
-              toasts = []
-              for i in range(40):
-                  pg.wait_for_timeout(5000)
-                  if pg.is_visible("#al-toast"):
-                      t = pg.inner_text("#al-toast")
-                      if t not in toasts: toasts.append(t); log.append("toast: " + t)
-                      if len(toasts) == 1: pg.screenshot(path="shots/al-1-first.png")
-              open("shots/log.txt","w").write("\n".join(log))
-              pg.click("#al-open"); pg.wait_for_timeout(500); pg.screenshot(path="shots/al-2-menu.png")
-              open("shots/log.txt","w").write("\n".join(log))
+              pg.set_default_timeout(20000)
+              pg.on("pageerror", lambda e: log.append(f"pageerror {e}"))
+              pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}") if m.type in ("error", "warning") else None)
+              pg.goto("http://127.0.0.1:8765/?symbol=BTCUSDT&live=1&ld=0&tf=5m&panes=cvd&fp=0&pf=1&pp=day")
+              for k in range(16):
+                  pg.wait_for_timeout(30000)
+                  log.append(f"{(k+1)*30}s bar: {pg.inner_text('#live-bar')!r}")
+                  try: log.append("  overlay: " + pg.inner_text("#overlay"))
+                  except Exception: pass
+                  if k in (1, 7, 15): pg.screenshot(path=f"shots/s{k}.png")
               b.close()
+          open("shots/log.txt","w").write("\n".join(log))
           P
-          timeout 480 python shot.py || true
-          tail -20 /tmp/mock.log > shots/mock.txt || true
+          python shot.py || true
+          grep -v "GET /api\|websocket" /tmp/server.log | tail -40 > shots/server.txt
           git config user.name bot; git config user.email bot@x
           git add shots && git commit -qm shots && git push -q origin HEAD:pf-test

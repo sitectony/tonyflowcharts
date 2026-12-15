@@ -204,15 +204,10 @@ export class Alerts {
   private oiLast = 0;
   private oiFired = { up: 0, down: 0 };
   private oiBusy = false;
-  private dbgLast = 0;
 
   /** Live: open interest change over the chosen window; `priceAt` = the chart's price at a time (seconds). */
   async checkOi(now: number, priceAt: (t: number) => number | null) {
     const o = this.prefs.oi;
-    if (DEBUG && Date.now() - this.dbgLast > 5000) {
-      this.dbgLast = Date.now();
-      console.log(`[alerts] oi check: on=${o.on} busy=${this.oiBusy} since=${Date.now() - this.oiLast} sym=${this.symbol} min=${o.minutes}`);
-    }
     if (!o.on || this.oiBusy || Date.now() - this.oiLast < OI_POLL_MS || !this.symbol) return;
     this.oiLast = Date.now();
     this.oiBusy = true;
@@ -224,7 +219,6 @@ export class Alerts {
       const n = r.t.length, t1 = r.t[n - 1], v1 = r.oi[n - 1];
       let k = -1;
       for (let i = n - 1; i >= 0; i--) if (r.t[i] <= t1 - W) { k = i; break; }
-      if (DEBUG) console.log(`[alerts] oi t1=${t1} k=${k} tk=${k >= 0 ? r.t[k] : "-"} W=${W}`);
       if (k < 0 || t1 - r.t[k] > W * 2) return; // (no value about a window back)
       const pct = ((v1 - r.oi[k]) / r.oi[k]) * 100, dir = pct >= 0 ? "up" : "down";
       if (DEBUG) console.log(`[alerts] oi ${sym} ${r.oi[k]} -> ${v1} = ${pct.toFixed(3)}% (limit ${this.oiPct()}%, ${n} points)`);
@@ -235,7 +229,9 @@ export class Alerts {
       const pp = p0 && p1 ? ((p1 - p0) / p0) * 100 : null;
       const sign = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`;
       // the usual reading of open interest against price (a hint, not a rule)
-      const hint = pp === null ? "" : dir === "up" ? (pp >= 0 ? "new longs?" : "new shorts?") : pp >= 0 ? "shorts closing (squeeze)?" : "longs closing / liquidations?";
+      const flat = pp !== null && Math.abs(pp) < 0.05;
+      const hint = pp === null ? "" : flat ? (dir === "up" ? "positions opening, price holds" : "positions closing, price holds")
+        : dir === "up" ? (pp > 0 ? "new longs?" : "new shorts?") : pp > 0 ? "shorts closing (squeeze)?" : "longs closing / liquidations?";
       this.notify(`${sym} open interest ${sign(pct)} in ${o.minutes} min` + (pp === null ? "" : `, price ${sign(pp)}: ${hint}`), 2);
     } catch (e) { if (DEBUG) console.log(`[alerts] oi error ${(e as Error).message}`); } finally {
       this.oiBusy = false;
