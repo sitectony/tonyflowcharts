@@ -17,6 +17,7 @@ interface Prefs { sound: boolean; volume: number; telegram: boolean }
 
 const LS_ALERTS = "tfc-alerts", LS_PREFS = "tfc-alert-prefs";
 const C = { armed: "#d9a441", fired: "#6b6b6b" };
+const TOKEN = /^\d{5,}:[\w-]{20,}$/;   // a Telegram bot token: the bot's number, a colon, then the secret
 
 const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? "") ?? d; } catch { return d; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or none */ } };
@@ -53,10 +54,23 @@ export class Alerts {
     ui.tgToken.onchange = async () => {
       const v = ui.tgToken.value.trim();
       if (!v) return;
+      if (!TOKEN.test(v)) {
+        ui.tgStatus.textContent = "This does not look like a bot token (it looks like 123456789:AAH...). Copy it again from @BotFather.";
+        ui.tgStatus.classList.add("bad");
+        return;
+      }
       await this.tg(() => tgSave(v, null), "Token saved. Now open your bot in Telegram, press Start, then press Find.");
       ui.tgToken.value = "";
     };
-    ui.tgChat.onchange = () => this.tg(() => tgSave(null, ui.tgChat.value.trim()), "Chat id saved.");
+    ui.tgChat.onchange = () => {
+      const v = ui.tgChat.value.trim();
+      if (TOKEN.test(v)) { // (the token pasted into the chat id field: it goes where it belongs)
+        ui.tgChat.value = "";
+        this.tg(() => tgSave(v, ""), "That was the bot token: saved as the token. Now open your bot, press Start, then press Find.");
+        return;
+      }
+      this.tg(() => tgSave(null, v), "Chat id saved.");
+    };
     ui.tgFind.onclick = () => this.tg(async () => {
       const r = await tgFindChat();
       ui.tgChat.value = r.chat;
