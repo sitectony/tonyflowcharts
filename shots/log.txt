@@ -1,0 +1,11 @@
+[error] Failed to load resource: the server responded with a status of 404 (File not found)
+after load
+shot ok
+legend: BTCUSDT · 1m
+O 47897.9
+H 47900.0
+L 47877.4
+C 47885.6
+-0.03%
+Trades 432
+toast: 🔔 BTCUSDT rose to 47,900.0 (now 47,898.0)
