@@ -1,0 +1,128 @@
+30s bar: 'Live · BTCUSDT\ndelay 7 ms\n19:44:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+60s bar: 'Live · BTCUSDT\ndelay 4 ms\n19:45:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+90s bar: 'Live · BTCUSDT\ndelay 3 ms\n19:45:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+120s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:46:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+150s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:46:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+180s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:47:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+210s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:47:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+240s bar: 'Live · BTCUSDT\ndelay 3 ms\n19:48:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+270s bar: 'Live · BTCUSDT\ndelay 3 ms\n19:48:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+300s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:49:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+330s bar: 'Live · BTCUSDT\ndelay 2 ms\n19:49:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+360s bar: 'Live · BTCUSDT\ndelay 1 ms\n19:50:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+390s bar: 'Live · BTCUSDT\ndelay 1 ms\n19:50:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+420s bar: 'Live · BTCUSDT\ndelay 1 ms\n19:51:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+450s bar: 'Live · BTCUSDT\ndelay 3 ms\n19:51:58\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
+480s bar: 'Live · BTCUSDT\ndelay 3 ms\n19:52:28\nDays back\ntoday only\n1 day\n2 days\n3 days\n4 days\n5 days\n6 days\n7 days\n8 days\n9 days\n10 days\n11 days\n12 days\n13 days\n14 days\n15 days\n16 days\n17 days\n18 days\n19 days\n20 days\n21 days\n22 days\n23 days\n24 days\n25 days\n26 days\n27 days\n28 days\n29 days\n30 days\nExit live'
+  overlay: 
+        
+          Loading trades...
+          
+          Cancel
+        
+      
