@@ -269,9 +269,11 @@ app; your files stay where they are.
 - **Profiles** (▾ opens the settings, ✎ draws a custom one):
   - types: Volume, Bid/Ask (sell then buy volume in one bar), Delta, and Delta+Vol (volume to the right and delta
     to the left of one shared spine, green = more buying, red = more selling, delta on its own scale),
-  - periods: each UTC day, the visible range (right edge, follows scrolling), and custom profiles:
+  - periods: each UTC day, each US cash session (9:30-16:00 New York time, summer and winter time, Monday to
+    Friday; holidays are not left out), the visible range (right edge, follows scrolling), and custom profiles:
     press ✎ and drag across the chart (Esc cancels),
-  - bright blue = value area (70% by default), dark blue = outside, amber = POC, dotted lines = VAH / VAL,
+  - "Last": day and US session profiles of only the last 1, 2, 3, 5 or 7 days (or all loaded days),
+  - the value area (70% by default) brighter than the rest, amber = POC, dotted lines = VAH / VAL,
   - "Extend untested POCs" (off by default): a POC line runs on until price trades there again; untested ones reach
     the right edge with an "nPOC" label. "Again" means up to now, today included: in history the app checks Binance's
     candles after the loaded range too, so history and live agree,
@@ -466,7 +468,7 @@ Charts by [TradingView Lightweight Charts](https://www.tradingview.com/lightweig
 TonyFlowCharts web is the same chart as a website: no Python, no install, it opens on a phone too. It is live
 only (no history days, no replay, no trade files): the browser connects to Binance itself (public market data,
 no account), keeps the trade stream complete trade by trade, shows today (and up to 2 days back) from Binance's
-1-minute candles and fills the last 1 to 8 hours with single trades, so footprints, big trades and profiles work
+1-minute candles and fills the last 1 to 24 hours with single trades, so footprints, big trades and profiles work
 there too. Open interest, the DOM ladder and the heatmap work as in the app (no ladder and heatmap on phones).
 
 Build: `cd frontend && npm ci && npm run build:web` gives `frontend/dist-web`, a plain static site.
