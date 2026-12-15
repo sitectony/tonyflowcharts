@@ -923,7 +923,7 @@ function initAlerts() {
     tgToken: $<HTMLInputElement>("al-tg-token"), tgChat: $<HTMLInputElement>("al-tg-chat"), tgFind: $<HTMLButtonElement>("al-tg-find"),
     tgTest: $<HTMLButtonElement>("al-tg-test"), tgOn: $<HTMLInputElement>("al-tg-on"), tgStatus: $("al-tg-status"),
   }, () => (candles && candles.c.length ? candles.c[candles.c.length - 1] : null));
-  if (meta && meta.symbols[state.symbol]) alerts.setSymbol(state.symbol, meta.symbols[state.symbol].precision);
+  if (meta.symbols[state.symbol]) alerts.setSymbol(state.symbol, meta.symbols[state.symbol].precision);
   $<HTMLButtonElement>("al-open").onclick = (e) => {
     e.stopPropagation();
     document.querySelector<HTMLButtonElement>('[data-pop="al-pop"]')!.click();
@@ -1827,7 +1827,6 @@ function syncLocalDates(force = false) {
 async function init() {
   try {
     meta = await getMeta();
-    initAlerts();
   } catch (e) {
     setStatus((e as Error).message, true);
     return;
@@ -1882,6 +1881,7 @@ async function init() {
     dg: fromUrl.dg,
     dw: fromUrl.dw ?? 300,
   };
+  initAlerts();
   if (isLocal()) { state.live = false; fromUrl.live = undefined; }
   if (WEB) {
     // live only: no history range, no replay, no files from this computer; filling is lighter (a browser)
