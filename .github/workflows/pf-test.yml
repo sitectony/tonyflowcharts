@@ -28,14 +28,20 @@ jobs:
           sleep 2
           cd $GITHUB_WORKSPACE && mkdir -p shots
           cat > shot.py <<'P'
-          import re
+          import re, signal, os
           from playwright.sync_api import sync_playwright
+          log = []
+          def bail(*a):
+              open("shots/log.txt","w").write("\n".join(log + ["TIMEOUT"])); os._exit(1)
+          signal.signal(signal.SIGALRM, bail); signal.alarm(420)
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
-              log = []
+              pg.set_default_timeout(15000)
               pg.on("pageerror", lambda e: log.append(str(e)))
-              pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}") if m.type in ("error", "warning") else None)
+              pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}"))
               pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd&fp=0&pf=0&lfh=1")
+              pg.wait_for_timeout(5000); log.append("after load"); open("shots/log.txt","w").write("\n".join(log))
+              pg.screenshot(path="shots/al-load.png"); log.append("shot ok")
               leg = ""
               for i in range(30):
                   pg.wait_for_timeout(2000); leg = pg.inner_text("#legend")
@@ -57,7 +63,7 @@ jobs:
               open("shots/log.txt","w").write("\n".join(log))
               b.close()
           P
-          python shot.py || true
+          timeout 480 python shot.py || true
           tail -20 /tmp/mock.log > shots/mock.txt || true
           git config user.name bot; git config user.email bot@x
           git add shots && git commit -qm shots && git push -q origin HEAD:pf-test
