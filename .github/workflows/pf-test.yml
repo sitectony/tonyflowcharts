@@ -49,9 +49,10 @@ jobs:
               log.append("legend: " + leg); pg.screenshot(path="shots/al-start.png")
               open("shots/log.txt","w").write("\n".join(log))
               c = float(re.search(r"C\s+([0-9.,]+)", leg).group(1).replace(",", ""))
+              pg.click("#al-open"); pg.wait_for_timeout(500)
               for k in (1.0003, 0.9997, 1.01):
-                  pg.fill("#al-price", f"{c * k:.1f}"); pg.click("#al-open"); pg.wait_for_timeout(300)
-                  pg.click("#al-add"); pg.wait_for_timeout(300)
+                  pg.fill("#al-price", f"{c * k:.1f}"); pg.click("#al-add"); pg.wait_for_timeout(300)
+              pg.screenshot(path="shots/al-0-menu.png")
               pg.screenshot(path="shots/al-0-added.png")
               pg.mouse.click(800, 450)
               for i in range(18):
