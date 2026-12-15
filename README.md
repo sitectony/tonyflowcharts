@@ -13,6 +13,8 @@
 >   and a **Telegram** message when live trades reach a level. Telegram setup: in Telegram open @BotFather, send
 >   /newbot, paste the token in the Alerts menu, press Start in your new bot, then Find. The app keeps the token in
 >   data/telegram.json (on this computer only); the website keeps it in the browser;
+> - alerts on **big trades** (from Low, Medium or Strong, like the bubbles) and on **open interest** jumps
+>   (N % within 1, 5 or 15 minutes; suggested BTC 0.5, ETH 0.6, SOL 0.8, smaller coins 1.5), with the price change;
 > - **TonyFlowCharts web**: a website build (live only) that talks to Binance straight from the browser, also on
 >   phones. See [The web version](#the-web-version).
 
