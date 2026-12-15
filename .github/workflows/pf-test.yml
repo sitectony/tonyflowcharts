@@ -36,9 +36,13 @@ jobs:
               pg.on("pageerror", lambda e: log.append(str(e)))
               pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}") if m.type in ("error", "warning") else None)
               pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd&fp=0&pf=0&lfh=1")
-              pg.wait_for_timeout(20000)
-              leg = pg.inner_text("#legend"); log.append("legend: " + leg)
-              c = float(re.search(r"C\s*([0-9.,]+)", leg).group(1).replace(",", ""))
+              leg = ""
+              for i in range(30):
+                  pg.wait_for_timeout(2000); leg = pg.inner_text("#legend")
+                  if re.search(r"C\s+[0-9]", leg): break
+              log.append("legend: " + leg); pg.screenshot(path="shots/al-start.png")
+              open("shots/log.txt","w").write("\n".join(log))
+              c = float(re.search(r"C\s+([0-9.,]+)", leg).group(1).replace(",", ""))
               for k in (1.0003, 0.9997, 1.01):
                   pg.fill("#al-price", f"{c * k:.1f}"); pg.click("#al-open"); pg.wait_for_timeout(300)
                   pg.click("#al-add"); pg.wait_for_timeout(300)
@@ -54,5 +58,6 @@ jobs:
               b.close()
           P
           python shot.py || true
+          tail -20 /tmp/mock.log > shots/mock.txt || true
           git config user.name bot; git config user.email bot@x
           git add shots && git commit -qm shots && git push -q origin HEAD:pf-test
