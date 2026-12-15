@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import archive, bars, live, local, oi, store
+from . import archive, bars, live, local, oi, store, telegram
 from .config import DATA_DIR, MAX_DAYS, ROOT, SYMBOLS, TEST_HOOKS, TIMEFRAMES, VERSION, WEB_DIR
 
 app = FastAPI(title="TonyFlowCharts")
@@ -595,6 +595,43 @@ def client_error(e: ClientError):
     with open(DATA_DIR / "client_errors.log", "a", encoding="utf-8") as f:
         f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "version": VERSION,
                             **e.model_dump()}) + "\n")
+    return {"ok": True}
+
+
+class TelegramSettings(BaseModel):
+    token: str | None = None
+    chat: str | None = None
+
+
+class TelegramMessage(BaseModel):
+    text: str
+
+
+@app.get("/api/telegram")
+def telegram_get():
+    """Whether a bot token is set (the token itself never goes back to the page) and the chat id."""
+    return telegram.public()
+
+
+@app.post("/api/telegram")
+def telegram_set(s: TelegramSettings):
+    return telegram.save(s.token, s.chat)
+
+
+@app.post("/api/telegram/find_chat")
+def telegram_find():
+    try:
+        return telegram.find_chat()
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/telegram/send")
+def telegram_send(m: TelegramMessage):
+    try:
+        telegram.send(m.text[:4000])
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e))
     return {"ok": True}
 
 

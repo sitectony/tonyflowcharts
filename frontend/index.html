@@ -225,6 +225,34 @@
       <!-- (the buttons before m20: kept, hidden, for the same routes) -->
       <button id="rp-toggle" class="btn hidden" title="Bar replay: play a day back as it happened">Replay</button>
       <button id="lv-toggle" class="btn hidden" title="Live data from Binance, trade by trade"><span class="lv-dot"></span>Live</button>
+      <!-- price alerts (TonyFlowCharts) -->
+      <div class="split" id="al-split">
+        <button id="al-open" class="btn" title="Price alerts: a sound (and Telegram) when live trades reach a level. Alt+A puts one at the cursor.">&#128276;&#xFE0E; Alerts<span id="al-count" class="al-count"></span></button>
+        <button class="btn caret" data-pop="al-pop" title="Price alerts">&#9662;</button>
+        <div id="al-pop" class="popover hidden">
+          <div class="pop-title">Price alerts</div>
+          <div class="row">
+            <span>Price</span>
+            <div class="pair"><input id="al-price" type="text" inputmode="decimal" placeholder="e.g. 45250" /><button id="al-add" class="btn">Add</button></div>
+          </div>
+          <div class="pop-note">Or press <b>Alt+A</b> with the mouse over the chart: an alert at the cursor's price. An alert fires once
+            when live trades reach its level (wicks too), then stays as "fired" until you arm it again.</div>
+          <div id="al-list" class="al-list"></div>
+          <label class="row" title="A short chime, made by this page"><span>Sound</span>
+            <span class="pair"><input id="al-sound" type="checkbox" /><button id="al-test" class="btn">Test sound</button></span></label>
+          <div class="pop-title al-tg-title">Telegram</div>
+          <label class="row"><span>Send alerts</span><input id="al-tg-on" type="checkbox" /></label>
+          <label class="row"><span>Bot token</span><input id="al-tg-token" type="password" autocomplete="off" spellcheck="false" /></label>
+          <div class="row">
+            <span>Chat id</span>
+            <div class="pair"><input id="al-tg-chat" type="text" spellcheck="false" /><button id="al-tg-find" class="btn" title="Finds your chat from the last message you sent to the bot">Find</button></div>
+          </div>
+          <div class="row"><span></span><button id="al-tg-test" class="btn">Send test</button></div>
+          <div id="al-tg-status" class="pop-note"></div>
+          <div class="pop-note">Setup, once: in Telegram open <b>@BotFather</b>, send <b>/newbot</b>, pick a name, and paste the token it
+            gives you above. Then open your new bot, press <b>Start</b>, and press <b>Find</b> here.</div>
+        </div>
+      </div>
       <button id="dom-toggle" class="btn live-only" title="Order book ladder (DOM), live mode only">DOM</button>
       <div class="split live-only" id="hm-split">
         <button id="hm-toggle" class="btn" title="Liquidity heatmap (beta), live mode only">Heatmap<span class="beta"> (beta)</span></button>
@@ -387,5 +415,6 @@
     </footer>
 
     <script type="module" src="./src/main.ts"></script>
+    <div id="al-toast" class="al-toast hidden" role="status"></div>
   </body>
 </html>

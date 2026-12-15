@@ -603,3 +603,19 @@ input[type="checkbox"] { accent-color: var(--accent); }
   /* no ladder, no heatmap on a phone (no room, and they follow the order book all the time) */
   .web .dom, .web #dom-toggle, .web #hm-split { display: none !important; }
 }
+
+/* ---- price alerts (TonyFlowCharts) */
+.al-count:not(:empty) { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--gold); color: #1a1400; font-size: 11px; font-weight: 700; }
+#al-pop { min-width: 300px; }
+#al-pop input[type="text"], #al-pop input[type="password"] { width: 150px; }
+.al-list { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; max-height: 180px; overflow-y: auto; }
+.al-item { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.al-item > span { flex: 1; color: var(--gold); }
+.al-item.fired > span { color: var(--muted); }
+.al-item .btn { padding: 1px 7px; }
+.al-empty { color: var(--muted); font-size: 12px; }
+.al-tg-title { margin-top: 10px; }
+#al-tg-status.bad { color: #ff7a7a; }
+.al-toast { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 1000; max-width: min(92vw, 520px);
+  padding: 10px 16px; border-radius: 10px; background: #2a2316; border: 1px solid #5a4718; color: #f0d9a8;
+  font-weight: 600; box-shadow: 0 8px 30px rgba(0,0,0,.5); cursor: pointer; }
