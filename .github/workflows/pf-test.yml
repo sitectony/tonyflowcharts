@@ -1,4 +1,4 @@
-# TEMPORARY: day and US session profiles in the desktop app (history, real Binance archives).
+# TEMPORARY: incomplete profiles in live (web build, stand-in for Binance at the real time).
 name: pf test
 permissions: { contents: write }
 on: { push: { branches: [pf-test], paths-ignore: ["shots/**"] } }
@@ -12,27 +12,32 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - working-directory: frontend
-        run: npm ci && npm run typecheck && npm run build && npm run build:web
+        run: |
+          npm ci && npm run typecheck
+          VITE_BINANCE_REST=http://127.0.0.1:8790 VITE_BINANCE_WS_MARKET=ws://127.0.0.1:8790/market/ws VITE_BINANCE_WS_PUBLIC=ws://127.0.0.1:8790/public/ws npm run build:web
       - run: |
-          pip install -q -r requirements.txt playwright && python -m playwright install --with-deps chromium >/dev/null
-          nohup python -m server --no-browser > /tmp/server.log 2>&1 &
-          for i in $(seq 60); do curl -sf localhost:8765/api/health >/dev/null && break; sleep 1; done
-          mkdir -p shots
-          A=$(date -d '5 days ago' +%F); B=$(date -d '2 days ago' +%F)
-          cat > shot.py <<P
+          pip install -q -r requirements.txt numpy playwright && python -m playwright install --with-deps chromium >/dev/null
+          D=$(date -d '2 days ago' +%F)
+          curl -sfo /tmp/day.zip "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$D.zip"
+          cp tests/standin/mock_binance.py /tmp/mock.py
+          sed -i 's/^app = FastAPI()$/app = FastAPI()\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], expose_headers=["x-mbx-used-weight-1m"])/' /tmp/mock.py
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%S)
+          cd /tmp && nohup python mock.py zip /tmp/day.zip 48 "$NOW" > /tmp/mock.log 2>&1 &
+          for i in $(seq 90); do sleep 1; curl -s localhost:8790/ctl/stats >/dev/null && break; done
+          cd $GITHUB_WORKSPACE/frontend/dist-web && nohup python -m http.server 8000 > /tmp/http.log 2>&1 &
+          sleep 2
+          cd $GITHUB_WORKSPACE && mkdir -p shots
+          cat > shot.py <<'P'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
-              pg.goto("http://127.0.0.1:8765/?symbol=BTCUSDT&start=$A&end=$B&tf=15m&panes=cvd&fp=0&pf=1&pp=day.rth&pdn=0&pt=vol")
-              pg.wait_for_timeout(2000); pg.click("#load"); pg.wait_for_timeout(150000)
-              pg.screenshot(path="shots/all-days.png")
-              pg.goto("http://127.0.0.1:8765/?symbol=BTCUSDT&start=$A&end=$B&tf=15m&panes=cvd&fp=0&pf=1&pp=rth&pdn=2&pt=vol")
-              pg.wait_for_timeout(2000); pg.click("#load"); pg.wait_for_timeout(20000)
-              pg.screenshot(path="shots/rth-last2.png")
-              pg.click("[data-pop=pf-pop]"); pg.wait_for_timeout(600); pg.screenshot(path="shots/menu.png")
+              log = []
+              pg.on("pageerror", lambda e: log.append(str(e)))
+              pg.goto("http://127.0.0.1:8000/?tf=5m&panes=cvd&fp=0&pf=1&pp=day.vis&pt=vol&pnp=1&lfh=1&ld=1")
+              pg.wait_for_timeout(45000); pg.screenshot(path="shots/incomplete.png")
+              open("shots/log.txt","w").write("\n".join(log))
               b.close()
           P
           python shot.py || true
-          tail -20 /tmp/server.log > shots/server.txt
           git config user.name bot; git config user.email bot@x
           git add shots && git commit -qm shots && git push -q origin HEAD:pf-test
