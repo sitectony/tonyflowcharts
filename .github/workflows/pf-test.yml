@@ -1,4 +1,4 @@
-# TEMPORARY: the desktop app's live fill of today's gap, against a stand-in for Binance at the real time.
+# TEMPORARY: the alert list with alerts saved by an earlier version (web build, stand-in for Binance).
 name: pf test
 permissions: { contents: write }
 on: { push: { branches: [pf-test], paths-ignore: ["shots/**"] } }
@@ -12,46 +12,39 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - working-directory: frontend
-        run: npm ci && npm run build
+        run: |
+          npm ci
+          VITE_BINANCE_REST=http://127.0.0.1:8790 VITE_BINANCE_WS_MARKET=ws://127.0.0.1:8790/market/ws VITE_BINANCE_WS_PUBLIC=ws://127.0.0.1:8790/public/ws npm run build:web
       - run: |
           pip install -q -r requirements.txt numpy playwright && python -m playwright install --with-deps chromium >/dev/null
           D=$(date -d '2 days ago' +%F)
           curl -sfo /tmp/day.zip "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$D.zip"
           cp tests/standin/mock_binance.py /tmp/mock.py
+          sed -i 's/^app = FastAPI()$/app = FastAPI()\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], expose_headers=["x-mbx-used-weight-1m"])/' /tmp/mock.py
           NOW=$(date -u +%Y-%m-%dT%H:%M:%S)
           (cd /tmp && nohup python mock.py zip /tmp/day.zip 48 "$NOW" > /tmp/mock.log 2>&1 &)
           for i in $(seq 90); do sleep 1; curl -s localhost:8790/ctl/stats >/dev/null && break; done
-          ORDERFLOW_DATA_DIR=/tmp/appdata ORDERFLOW_BINANCE_REST=http://127.0.0.1:8790 ORDERFLOW_BINANCE_WS=ws://127.0.0.1:8790/market/ws \
-            ORDERFLOW_BINANCE_DEPTH_WS=ws://127.0.0.1:8790/public/ws ORDERFLOW_ARCHIVE_BASE=http://127.0.0.1:8790/archive \
-            nohup python -m server --no-browser > /tmp/server.log 2>&1 &
-          for i in $(seq 60); do curl -sf localhost:8765/api/health >/dev/null && break; sleep 1; done
-          mkdir -p shots
+          (cd frontend/dist-web && nohup python -m http.server 8000 > /tmp/http.log 2>&1 &)
+          sleep 2; mkdir -p shots
           cat > shot.py <<'P'
-          import json, time, urllib.request, signal, os
+          import json
           from playwright.sync_api import sync_playwright
           log = []
-          def bail(*a):
-              open("shots/log.txt","w").write("\n".join(log + ["TIMEOUT"])); os._exit(1)
-          signal.signal(signal.SIGALRM, bail); signal.alarm(900)
-          def status():
-              r = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8765/api/live/upto?symbol=BTCUSDT"))
-              return r.read().decode()
+          seed = [{"id": f"a{i}", "symbol": "BTCUSDT", "price": 47000 + i * 300, "dir": "up", "created": 1, "fired": None} for i in range(4)]
           with sync_playwright() as p:
               b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1600, "height": 900})
               pg.set_default_timeout(20000)
               pg.on("pageerror", lambda e: log.append(f"pageerror {e}"))
-              pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}") if m.type in ("error", "warning") else None)
-              pg.goto("http://127.0.0.1:8765/?symbol=BTCUSDT&live=1&ld=0&tf=5m&panes=cvd&fp=0&pf=1&pp=day")
-              for k in range(16):
-                  pg.wait_for_timeout(30000)
-                  log.append(f"{(k+1)*30}s bar: {pg.inner_text('#live-bar')!r}")
-                  try: log.append("  overlay: " + pg.inner_text("#overlay"))
-                  except Exception: pass
-                  if k in (1, 7, 15): pg.screenshot(path=f"shots/s{k}.png")
+              pg.add_init_script(f"localStorage.setItem('tfc-alerts', {json.dumps(json.dumps(seed))}); localStorage.setItem('tfc-alert-prefs', JSON.stringify({{sound:true,volume:0.5,telegram:true}}))")
+              pg.goto("http://127.0.0.1:8000/?tf=5m&panes=cvd&fp=0")
+              pg.wait_for_timeout(15000)
+              pg.click("#al-open"); pg.wait_for_timeout(800); pg.screenshot(path="shots/menu.png")
+              log.append("list html: " + pg.inner_html("#al-list")[:1500])
+              log.append("list box: " + str(pg.eval_on_selector("#al-list", "e => JSON.stringify(e.getBoundingClientRect())")))
+              log.append("item style: " + str(pg.eval_on_selector("#al-list", "e => e.firstElementChild ? JSON.stringify((({display,visibility,opacity,color,height}) => ({display,visibility,opacity,color,height}))(getComputedStyle(e.firstElementChild))) : 'none'")))
               b.close()
           open("shots/log.txt","w").write("\n".join(log))
           P
           python shot.py || true
-          grep -v "GET /api\|websocket" /tmp/server.log | tail -40 > shots/server.txt
           git config user.name bot; git config user.email bot@x
           git add shots && git commit -qm shots && git push -q origin HEAD:pf-test
