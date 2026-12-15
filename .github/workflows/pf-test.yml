@@ -81,7 +81,7 @@ jobs:
               pg.select_option("#al-big", "low"); pg.check("#al-oi-on"); pg.fill("#al-oi-pct", "0.3"); pg.press("#al-oi-pct", "Enter")
               pg.select_option("#al-oi-min", "1"); pg.wait_for_timeout(300)
               pg.screenshot(path="shots/al-0-menu.png")
-              pg.mouse.click(800, 450)
+              pg.keyboard.press("Escape"); pg.mouse.click(1300, 600)
               toasts = []
               for i in range(40):
                   pg.wait_for_timeout(5000)
