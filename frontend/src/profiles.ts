@@ -285,6 +285,15 @@ export class ProfileLayer {
 
   private pitchDev() { return Math.max(2, Math.round(PITCH * this.view!.vr)); }
 
+  /** Live: does the period include time that has only 1-minute candles so far (striped)? Its profile is then
+   * missing those trades: bars are drawn faint, the POC dashed, with "filling", and it is never an nPOC. */
+  private incomplete(w: Wanted): boolean {
+    const e = this.live;
+    if (!e || w.to <= e.base) return false;
+    const slot = w.kind === "vis" ? "vis" : `${w.kind}${w.from}`;
+    return !!e.profile(slot, Math.max(w.from, e.base), w.to, this.levelRow, null).incomplete;
+  }
+
   /** Best rows available right now: the wanted ones, else the closest resolution already loaded. */
   private best(w: Wanted): ProfileData | undefined {
     const d = this.detail(w);
@@ -525,13 +534,14 @@ export class ProfileLayer {
     if (!g || !l) return;
     const open = this.live !== null && w.to > this.live.now; // still developing: lines end at the replay moment
     if (open) g.x1 = Math.min(g.x1, this.xOfTime(this.live!.now) ?? g.x1);
+    const inc = this.incomplete(w);
     this.hline(ctx, l.vah, g.x0, g.x1, C.vaLine, true);
     this.hline(ctx, l.val, g.x0, g.x1, C.vaLine, true);
-    this.hline(ctx, l.poc, g.x0, g.x1, C.pocLine, false);
+    this.hline(ctx, l.poc, g.x0, g.x1, C.pocLine, inc);
     if (g.x1 * this.view!.hr > this.visColumns().left) {
       for (const x of [l.vah, l.val, l.poc]) this.drawnLines.add(Math.round(this.y(x)));
     }
-    if (!this.settings.naked || open) return;
+    if (!this.settings.naked || open || inc) return;
     const ti = this.touchIndex(l.poc, w.to);
     const wCss = this.view!.w / this.view!.hr;
     const xt = ti < 0 ? wCss : ti >= this.allTimes.length ? (this.xOfTime(this.allTimes[ti - 1]) ?? wCss) + this.chart.timeScale().options().barSpacing / 2
@@ -548,7 +558,27 @@ export class ProfileLayer {
     const p = this.best(w), l = this.levels(w);
     if (!p || !l) return;
     const spine = Math.round(g.x0 * v.hr), L = Math.max(1, Math.round(len * v.hr));
+    const inc = this.incomplete(w);
+    if (inc) { ctx.save(); ctx.globalAlpha = 0.4; }
     this.drawBars(ctx, p, l, w, { spine, dir: 1, len: L, dSpine: spine, dDir: -1 });
+    if (inc) { ctx.restore(); this.fillingLabel(ctx, spine + Math.round(4 * v.hr), l.vah); }
+  }
+
+  /** "filling" above an incomplete profile (live: part of its time is still only 1-minute candles). */
+  private fillingLabel(ctx: CanvasRenderingContext2D, x: number, price: number) {
+    const v = this.view!;
+    const y = Math.round(this.y(price)) - Math.round(10 * v.vr);
+    if (y < 8 * v.vr || y > v.h) return;
+    ctx.save();
+    ctx.font = `600 ${Math.round(10 * v.vr * ui.ts)}px Inter, "Segoe UI", system-ui, sans-serif`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = x > v.w / 2 ? "right" : "left";
+    ctx.lineWidth = 3 * v.vr;
+    ctx.strokeStyle = "rgba(20,20,20,0.9)";
+    ctx.strokeText("incomplete · filling", x, y);
+    ctx.fillStyle = "#d9a441";
+    ctx.fillText("incomplete · filling", x, y);
+    ctx.restore();
   }
 
   private visColumns() {
@@ -568,10 +598,13 @@ export class ProfileLayer {
     const v = this.view!, c = this.visColumns();
     const x0 = c.left / v.hr, x1 = v.w / v.hr;
     const fresh = (price: number) => ![-1, 0, 1].some((d) => this.drawnLines.has(Math.round(this.y(price)) + d));
+    const inc = this.incomplete(w);
     if (fresh(l.vah)) this.hline(ctx, l.vah, x0, x1, C.vaLine, true);
     if (fresh(l.val)) this.hline(ctx, l.val, x0, x1, C.vaLine, true);
-    if (fresh(l.poc)) this.hline(ctx, l.poc, x0, x1, C.pocLine, false);
+    if (fresh(l.poc)) this.hline(ctx, l.poc, x0, x1, C.pocLine, inc);
+    if (inc) { ctx.save(); ctx.globalAlpha = 0.4; }
     this.drawBars(ctx, p, l, w, { spine: v.w, dir: -1, len: c.len, dSpine: c.dSpine, dDir: -1 });
+    if (inc) { ctx.restore(); this.fillingLabel(ctx, c.left - Math.round(4 * v.hr), l.vah); }
   }
 
   private drawBars(ctx: CanvasRenderingContext2D, p: ProfileData, l: Levels, w: Wanted,
@@ -663,7 +696,7 @@ export class ProfileLayer {
     this.untested = [];
     for (const w of this.periodsWanted()) {
       const g = this.onScreen(w), l = this.levels(w);
-      if (!g || !l || (this.live && w.to > this.live.now) || this.touchIndex(l.poc, w.to) >= 0) continue;
+      if (!g || !l || (this.live && w.to > this.live.now) || this.incomplete(w) || this.touchIndex(l.poc, w.to) >= 0) continue;
       this.untested.push(l.poc);
       const y = Math.round(this.y(l.poc)), hh = Math.round(7 * v.vr * ui.ts);
       const label = `nPOC ${l.poc.toFixed(this.ctx!.precision)}`;
