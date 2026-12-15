@@ -21,6 +21,25 @@ jobs:
           curl -sfo /tmp/day.zip "https://data.binance.vision/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-$D.zip"
           cp tests/standin/mock_binance.py /tmp/mock.py
           sed -i 's/^app = FastAPI()$/app = FastAPI()\nfrom fastapi.middleware.cors import CORSMiddleware\napp.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], expose_headers=["x-mbx-used-weight-1m"])/' /tmp/mock.py
+          python - <<'Q'
+          p='/tmp/mock.py'; s=open(p).read()
+          s=s.replace('app = FastAPI()\n', '''app = FastAPI()
+          import math as _m
+          def _oi(ms):
+              return 100000 + 300*_m.sin(ms/1.9e6) + (600 if (ms//60000) % 6 >= 3 else 0)
+          @app.get("/futures/data/openInterestHist")
+          def _oih(symbol: str, period: str, startTime: int = 0, endTime: int = 0, limit: int = 30):
+              step = 300000; now = clock.now() - 120000
+              out = []; t = startTime - startTime % step + (step if startTime % step else 0)
+              while t <= min(endTime, now) and len(out) < limit:
+                  out.append({"symbol": symbol, "sumOpenInterest": f"{_oi(t):.3f}", "sumOpenInterestValue": "0", "timestamp": t}); t += step
+              return out
+          @app.get("/fapi/v1/openInterest")
+          def _oil(symbol: str):
+              t = clock.now(); return {"symbol": symbol, "openInterest": f"{_oi(t):.3f}", "time": t}
+          ''', 1)
+          open(p,'w').write(s)
+          Q
           NOW=$(date -u +%Y-%m-%dT%H:%M:%S)
           cd /tmp && nohup python mock.py zip /tmp/day.zip 48 "$NOW" > /tmp/mock.log 2>&1 &
           for i in $(seq 90); do sleep 1; curl -s localhost:8790/ctl/stats >/dev/null && break; done
@@ -50,16 +69,18 @@ jobs:
               open("shots/log.txt","w").write("\n".join(log))
               c = float(re.search(r"C\s+([0-9.,]+)", leg).group(1).replace(",", ""))
               pg.click("#al-open"); pg.wait_for_timeout(500)
-              for k in (1.0003, 0.9997, 1.01):
-                  pg.fill("#al-price", f"{c * k:.1f}"); pg.click("#al-add"); pg.wait_for_timeout(300)
+              pg.select_option("#al-big", "low"); pg.check("#al-oi-on"); pg.fill("#al-oi-pct", "0.3"); pg.press("#al-oi-pct", "Enter")
+              pg.select_option("#al-oi-min", "1"); pg.wait_for_timeout(300)
               pg.screenshot(path="shots/al-0-menu.png")
-              pg.screenshot(path="shots/al-0-added.png")
               pg.mouse.click(800, 450)
-              for i in range(18):
-                  pg.wait_for_timeout(10000)
-                  if pg.is_visible("#al-toast"): break
-              pg.screenshot(path="shots/al-1-fired.png")
-              log.append("toast: " + pg.inner_text("#al-toast"))
+              toasts = []
+              for i in range(40):
+                  pg.wait_for_timeout(5000)
+                  if pg.is_visible("#al-toast"):
+                      t = pg.inner_text("#al-toast")
+                      if t not in toasts: toasts.append(t); log.append("toast: " + t)
+                      if len(toasts) == 1: pg.screenshot(path="shots/al-1-first.png")
+              open("shots/log.txt","w").write("\n".join(log))
               pg.click("#al-open"); pg.wait_for_timeout(500); pg.screenshot(path="shots/al-2-menu.png")
               open("shots/log.txt","w").write("\n".join(log))
               b.close()

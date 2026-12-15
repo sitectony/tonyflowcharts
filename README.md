@@ -9,6 +9,10 @@
 > - an **Open Interest** pane, drawn as candles like CVD (Binance open interest; history for the last 30 days, live updates every few seconds);
 > - the TonyFlow look (graphite, green buyers, purple sellers), no start screen;
 > - archive downloads go on from where they stopped when the connection breaks;
+> - **price alerts** (the Alerts button, or Alt+A at the cursor): a chime, a note on screen, a system notification
+>   and a **Telegram** message when live trades reach a level. Telegram setup: in Telegram open @BotFather, send
+>   /newbot, paste the token in the Alerts menu, press Start in your new bot, then Find. The app keeps the token in
+>   data/telegram.json (on this computer only); the website keeps it in the browser;
 > - **TonyFlowCharts web**: a website build (live only) that talks to Binance straight from the browser, also on
 >   phones. See [The web version](#the-web-version).
 
