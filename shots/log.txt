@@ -1,0 +1,97 @@
+[error] Failed to load resource: the server responded with a status of 404 (File not found)
+[log] [alerts] oi check: on=false busy=false since=1797362520437 sym=BTCUSDT min=5
+after load
+shot ok
+[log] [alerts] oi check: on=false busy=false since=1797362525668 sym=BTCUSDT min=5
+legend: BTCUSDT · 1m
+O 47911.7
+H 47913.8
+L 47911.7
+C 47913.8
++0.00%
+Trades 18
+[log] [alerts] oi poll BTCUSDT: 15 points
+[log] [alerts] oi t1=1797362400 k=13 tk=1797362100 W=60
+OI 200 erestHist?symbol=BTCUSDT&period=5m&startTime=1797300000000&endTime=1797362528176&limit=500 [{"symbol":"BTCUSDT","sumOpenInterest":"100285.077","sumOpenInterestValue":"0","timestamp":1797300000000},{"symbol":"BTCUSDT","sumOpenInterest":"100896.223","su
+[log] [alerts] oi check: on=true busy=false since=2743 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100714.617","time":1797362531741}
+[log] [alerts] oi check: on=true busy=false since=7993 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100713.887","time":1797362536741}
+[log] [alerts] oi check: on=true busy=false since=13243 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100713.157","time":1797362541741}
+[log] [alerts] oi poll BTCUSDT: 18 points
+[log] [alerts] oi t1=1797362541.741 k=14 tk=1797362400 W=60
+[log] [alerts] oi check: on=true busy=false since=3250 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100712.425","time":1797362546741}
+[log] [alerts] oi check: on=true busy=false since=8500 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100711.693","time":1797362551741}
+[log] [alerts] oi check: on=true busy=false since=13750 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 21 points
+[log] [alerts] oi t1=1797362556.741 k=14 tk=1797362400 W=60
+[log] [alerts] oi check: on=true busy=false since=4000 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=9250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=14500 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 24 points
+[log] [alerts] oi t1=1797362571.741 k=14 tk=1797362400 W=60
+[log] [alerts] oi check: on=true busy=false since=4750 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=10000 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 27 points
+[log] [alerts] oi t1=1797362586.741 k=14 tk=1797362400 W=60
+[log] [alerts] oi check: on=true busy=false since=250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=5500 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=10750 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 30 points
+[log] [alerts] oi t1=1797362601.741 k=17 tk=1797362541.741 W=60
+[log] [alerts] oi BTCUSDT 100713.157 -> 100704.328 = -0.009% (limit 0.3%, 30 points)
+[log] [alerts] oi check: on=true busy=false since=1000 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=6250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=11500 sym=BTCUSDT min=1
+OI 200 http://127.0.0.1:8790/fapi/v1/openInterest?symbol=BTCUSDT {"symbol":"BTCUSDT","openInterest":"100702.104","time":1797362616741}
+[log] [alerts] oi poll BTCUSDT: 33 points
+[log] [alerts] oi t1=1797362616.741 k=20 tk=1797362556.741 W=60
+[log] [alerts] oi BTCUSDT 100710.96 -> 100702.104 = -0.009% (limit 0.3%, 33 points)
+[log] [alerts] oi check: on=true busy=false since=1750 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=7000 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=12250 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 36 points
+[log] [alerts] oi t1=1797362631.741 k=23 tk=1797362571.741 W=60
+[log] [alerts] oi BTCUSDT 100708.756 -> 100699.874 = -0.009% (limit 0.3%, 36 points)
+[log] [alerts] oi check: on=true busy=false since=2500 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=7750 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=13000 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 39 points
+[log] [alerts] oi t1=1797362646.741 k=26 tk=1797362586.741 W=60
+[log] [alerts] oi BTCUSDT 100706.545 -> 100097.637 = -0.605% (limit 0.3%, 39 points)
+toast: 🔔 BTCUSDT open interest -0.60% in 1 min, price +0.00%: shorts closing (squeeze)?
+[log] [alerts] oi check: on=true busy=false since=3250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=8500 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=13750 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 42 points
+[log] [alerts] oi t1=1797362661.741 k=29 tk=1797362601.741 W=60
+[log] [alerts] oi BTCUSDT 100704.328 -> 100095.395 = -0.605% (limit 0.3%, 42 points)
+toast: 🔔 BTCUSDT 2 big trades: BUY 37.134 BTC at 47,914.5 (low); BUY 53.567 BTC at 47,927.8 (strong)
+[log] [alerts] oi check: on=true busy=false since=4000 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=9250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=14500 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 45 points
+[log] [alerts] oi t1=1797362676.741 k=32 tk=1797362616.741 W=60
+[log] [alerts] oi BTCUSDT 100702.104 -> 100093.146 = -0.605% (limit 0.3%, 45 points)
+[log] [alerts] oi check: on=true busy=false since=4750 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=10000 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 48 points
+[log] [alerts] oi t1=1797362691.741 k=35 tk=1797362631.741 W=60
+[log] [alerts] oi BTCUSDT 100699.874 -> 100090.892 = -0.605% (limit 0.3%, 48 points)
+[log] [alerts] oi check: on=true busy=false since=250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=5500 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=10750 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 51 points
+[log] [alerts] oi t1=1797362706.742 k=38 tk=1797362646.741 W=60
+[log] [alerts] oi BTCUSDT 100097.637 -> 100088.632 = -0.009% (limit 0.3%, 51 points)
+OI 200 erestHist?symbol=BTCUSDT&period=5m&startTime=1797300000000&endTime=1797362708418&limit=500 [{"symbol":"BTCUSDT","sumOpenInterest":"100285.077","sumOpenInterestValue":"0","timestamp":1797300000000},{"symbol":"BTCUSDT","sumOpenInterest":"100896.223","su
+[log] [alerts] oi check: on=true busy=false since=1000 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=6250 sym=BTCUSDT min=1
+[log] [alerts] oi check: on=true busy=false since=11500 sym=BTCUSDT min=1
+[log] [alerts] oi poll BTCUSDT: 54 points
+[log] [alerts] oi t1=1797362721.748 k=41 tk=1797362661.741 W=60
+[log] [alerts] oi BTCUSDT 100095.395 -> 100086.366 = -0.009% (limit 0.3%, 54 points)
+[log] [alerts] oi check: on=true busy=false since=1750 sym=BTCUSDT min=1
