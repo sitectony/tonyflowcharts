@@ -24,7 +24,8 @@ const OI_DEFAULT: Record<string, number> = { BTCUSDT: 0.5, ETHUSDT: 0.6, SOLUSDT
 const OI_OTHER = 1.5;
 const OI_POLL_MS = 15_000;
 const BIG_BATCH_MS = 6000;     // big trades close together go out as one message
-const RECENT_MS = 120_000;     // big trades older than this when they are listed (filled-in history) do not alert
+const RECENT_MS = 120_000;
+const DEBUG = (() => { try { return localStorage.getItem("tfc-debug") === "1"; } catch { return false; } })();     // big trades older than this when they are listed (filled-in history) do not alert
 
 const LS_ALERTS = "tfc-alerts", LS_PREFS = "tfc-alert-prefs";
 const C = { armed: "#d9a441", fired: "#6b6b6b" };
@@ -213,12 +214,14 @@ export class Alerts {
     try {
       const sym = this.symbol, W = o.minutes * 60, t1s = now / 1000;
       const r = await getOi(sym, t1s - W - 900, t1s, 60);
+      if (DEBUG) console.log(`[alerts] oi poll ${sym}: ${r.t.length} points`);
       if (sym !== this.symbol || r.t.length < 2) return;
       const n = r.t.length, t1 = r.t[n - 1], v1 = r.oi[n - 1];
       let k = -1;
       for (let i = n - 1; i >= 0; i--) if (r.t[i] <= t1 - W) { k = i; break; }
       if (k < 0 || t1 - r.t[k] > W * 2) return; // (no value about a window back)
       const pct = ((v1 - r.oi[k]) / r.oi[k]) * 100, dir = pct >= 0 ? "up" : "down";
+      if (DEBUG) console.log(`[alerts] oi ${sym} ${r.oi[k]} -> ${v1} = ${pct.toFixed(3)}% (limit ${this.oiPct()}%, ${n} points)`);
       if (Math.abs(pct) < this.oiPct() || (o.dir !== "both" && o.dir !== dir)) return;
       if (Date.now() - this.oiFired[dir] < W * 1000) return; // (once per window and direction)
       this.oiFired[dir] = Date.now();

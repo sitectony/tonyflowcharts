@@ -66,6 +66,7 @@ jobs:
               pg.on("response", onresp)
               pg.on("pageerror", lambda e: log.append(str(e)))
               pg.on("console", lambda m: log.append(f"[{m.type}] {m.text}"))
+              pg.add_init_script("localStorage.setItem('tfc-debug','1')")
               pg.goto("http://127.0.0.1:8000/?tf=1m&panes=cvd&fp=0&pf=0&lfh=1")
               pg.wait_for_timeout(5000); log.append("after load"); open("shots/log.txt","w").write("\n".join(log))
               pg.screenshot(path="shots/al-load.png"); log.append("shot ok")
