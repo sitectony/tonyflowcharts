@@ -21,8 +21,8 @@ export function unlockSound() {
   for (const ev of ["pointerdown", "keydown", "touchend"]) window.addEventListener(ev, go, { passive: true });
 }
 
-/** A short bright chime, three times (about 1.5 s). */
-export function chime(volume = 0.5) {
+/** A short bright chime, `times` times (three: about 1.5 s). */
+export function chime(volume = 0.5, times = 3) {
   try {
     audio ??= new AudioContext();
     if (audio.state === "suspended") audio.resume();
@@ -30,7 +30,7 @@ export function chime(volume = 0.5) {
     const master = a.createGain();
     master.gain.value = volume;
     master.connect(a.destination);
-    for (let rep = 0; rep < 3; rep++) {
+    for (let rep = 0; rep < times; rep++) {
       for (const [i, f] of [880, 1318.5].entries()) {
         const t = t0 + rep * 0.5 + i * 0.12;
         const o = a.createOscillator(), g = a.createGain();

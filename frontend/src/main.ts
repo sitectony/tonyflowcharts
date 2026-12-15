@@ -910,6 +910,15 @@ function tickLive() {
   els.lvLatest.classList.toggle("hidden", !lr || lr.to >= n - 1);
   panes.liveTick(); // (open interest: new points every few seconds)
   alerts?.check(candles.t, candles.h, candles.l, candles.c);
+  alerts?.checkBig(r.engine ?? null, now);
+  alerts?.checkOi(now, (t) => {
+    // the chart's close at time t (seconds): the candle that holds it
+    const c = candles!;
+    let lo = 0, hi = c.t.length - 1;
+    if (hi < 0 || t < c.t[0]) return null;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c.t[m] <= t) lo = m; else hi = m - 1; }
+    return c.c[lo];
+  });
 }
 
 // ------------------------------------------------------------------ price alerts (TonyFlowCharts)
@@ -922,6 +931,8 @@ function initAlerts() {
     sound: $<HTMLInputElement>("al-sound"), test: $<HTMLButtonElement>("al-test"), toast: $("al-toast"),
     tgToken: $<HTMLInputElement>("al-tg-token"), tgChat: $<HTMLInputElement>("al-tg-chat"), tgFind: $<HTMLButtonElement>("al-tg-find"),
     tgTest: $<HTMLButtonElement>("al-tg-test"), tgOn: $<HTMLInputElement>("al-tg-on"), tgStatus: $("al-tg-status"),
+    big: $<HTMLSelectElement>("al-big"), oiOn: $<HTMLInputElement>("al-oi-on"), oiPct: $<HTMLInputElement>("al-oi-pct"),
+    oiMin: $<HTMLSelectElement>("al-oi-min"), oiDir: $<HTMLSelectElement>("al-oi-dir"), oiHint: $("al-oi-hint"),
   }, () => (candles && candles.c.length ? candles.c[candles.c.length - 1] : null));
   if (meta.symbols[state.symbol]) alerts.setSymbol(state.symbol, meta.symbols[state.symbol].precision);
   $<HTMLButtonElement>("al-open").onclick = (e) => {

@@ -9,11 +9,22 @@
  * Telegram message when a bot is set up (see notify.ts).
  */
 import { LineStyle, type IPriceLine, type ISeriesApi } from "lightweight-charts";
+import { getOi } from "./api";
+import type { BigTrades } from "./engine";
 import { askNotifications, chime, systemNotify, tgFindChat, tgSave, tgSend, tgState } from "./notify";
 
 export interface Alert { id: string; symbol: string; price: number; dir: "up" | "down"; created: number; fired: number | null }
 
-interface Prefs { sound: boolean; volume: number; telegram: boolean }
+type BigLevel = "off" | "low" | "medium" | "strong";
+interface OiPrefs { on: boolean; minutes: number; dir: "both" | "up" | "down"; pct: Record<string, number> }
+interface Prefs { sound: boolean; volume: number; telegram: boolean; big: BigLevel; oi: OiPrefs }
+
+/** Open interest change worth a message, % within the window: big coins move less than small ones. */
+const OI_DEFAULT: Record<string, number> = { BTCUSDT: 0.5, ETHUSDT: 0.6, SOLUSDT: 0.8 };
+const OI_OTHER = 1.5;
+const OI_POLL_MS = 15_000;
+const BIG_BATCH_MS = 6000;     // big trades close together go out as one message
+const RECENT_MS = 120_000;     // big trades older than this when they are listed (filled-in history) do not alert
 
 const LS_ALERTS = "tfc-alerts", LS_PREFS = "tfc-alert-prefs";
 const C = { armed: "#d9a441", fired: "#6b6b6b" };
@@ -27,11 +38,17 @@ export interface AlertsUi {
   sound: HTMLInputElement; test: HTMLButtonElement; toast: HTMLElement;
   tgToken: HTMLInputElement; tgChat: HTMLInputElement; tgFind: HTMLButtonElement; tgTest: HTMLButtonElement;
   tgOn: HTMLInputElement; tgStatus: HTMLElement;
+  big: HTMLSelectElement; oiOn: HTMLInputElement; oiPct: HTMLInputElement; oiMin: HTMLSelectElement; oiDir: HTMLSelectElement;
+  oiHint: HTMLElement;
 }
 
 export class Alerts {
   list: Alert[] = load<Alert[]>(LS_ALERTS, []);
-  prefs: Prefs = { sound: true, volume: 0.5, telegram: true, ...load<Partial<Prefs>>(LS_PREFS, {}) };
+  prefs: Prefs = {
+    sound: true, volume: 0.5, telegram: true, big: "off",
+    oi: { on: false, minutes: 5, dir: "both", pct: {} },
+    ...load<Partial<Prefs>>(LS_PREFS, {}),
+  };
   private lines = new Map<string, IPriceLine>();
   private symbol = "";
   private precision = 2;
@@ -39,6 +56,8 @@ export class Alerts {
   private toastTimer: number | undefined;
 
   constructor(private series: ISeriesApi<"Candlestick">, private ui: AlertsUi, private lastPrice: () => number | null) {
+    this.prefs.oi = Object.assign({ on: false, minutes: 5, dir: "both", pct: {} }, this.prefs.oi); // (older saved settings)
+    this.initExtra();
     ui.add.onclick = () => {
       const p = Number(ui.price.value.replace(",", ".").replace(/\s/g, ""));
       if (!Number.isFinite(p) || p <= 0) { ui.price.focus(); return; }
@@ -106,10 +125,112 @@ export class Alerts {
 
   // ---------------------------------------------------------------- list
   setSymbol(symbol: string, precision: number) {
+    if (symbol !== this.symbol) { this.bigFrom = null; this.oiLast = 0; this.oiFired = { up: 0, down: 0 }; }
     this.symbol = symbol;
     this.precision = precision;
     this.seen = null;
     this.redraw();
+    this.showOiPct();
+  }
+
+  // ---------------------------------------------------------------- big trades and open interest
+  private initExtra() {
+    const ui = this.ui, save = () => keep(LS_PREFS, this.prefs);
+    ui.big.value = this.prefs.big;
+    ui.big.onchange = () => { this.prefs.big = ui.big.value as BigLevel; this.bigFrom = null; save(); if (this.prefs.big !== "off") askNotifications(); };
+    ui.oiOn.checked = this.prefs.oi.on;
+    ui.oiOn.onchange = () => { this.prefs.oi.on = ui.oiOn.checked; this.oiLast = 0; save(); if (ui.oiOn.checked) askNotifications(); };
+    ui.oiMin.value = String(this.prefs.oi.minutes);
+    ui.oiMin.onchange = () => { this.prefs.oi.minutes = Number(ui.oiMin.value); save(); };
+    ui.oiDir.value = this.prefs.oi.dir;
+    ui.oiDir.onchange = () => { this.prefs.oi.dir = ui.oiDir.value as OiPrefs["dir"]; save(); };
+    ui.oiPct.onchange = () => {
+      const v = Number(ui.oiPct.value.replace(",", "."));
+      if (Number.isFinite(v) && v > 0) this.prefs.oi.pct[this.symbol] = v;
+      else delete this.prefs.oi.pct[this.symbol];
+      save();
+      this.showOiPct();
+    };
+  }
+
+  private oiPct() { return this.prefs.oi.pct[this.symbol] ?? OI_DEFAULT[this.symbol] ?? OI_OTHER; }
+
+  private showOiPct() {
+    if (!this.ui.oiPct) return;
+    this.ui.oiPct.value = String(this.oiPct());
+    this.ui.oiHint.textContent = `${this.symbol}: suggested ${OI_DEFAULT[this.symbol] ?? OI_OTHER}% in 5 min ` +
+      `(BTC 0.5, ETH 0.6, SOL 0.8, smaller coins 1.5). Lower = more messages.`;
+  }
+
+  private base() { return this.symbol.replace(/USDT$|USDC$|USD$/, ""); }
+
+  private bigFrom: number | null = null;        // engine big-trade list: index from which new ones are looked at
+  private bigEngine: object | null = null;
+  private bigPending: { t: number; sell: boolean; q: number; p: number; level: string }[] = [];
+  private bigFirst = 0;
+
+  /** Live: new big trades from the engine (see bubbles.ts); `now` = Binance time in ms. */
+  checkBig(engine: { big: BigTrades } | null, now: number) {
+    if (!engine) return;
+    const b = engine.big;
+    if (engine !== this.bigEngine || this.bigFrom === null || this.bigFrom > b.t.length) {
+      this.bigEngine = engine;
+      this.bigFrom = b.t.length; // (what is already there is history: only new ones alert)
+    }
+    const want = this.prefs.big;
+    for (; this.bigFrom < b.t.length; this.bigFrom++) {
+      const i = this.bigFrom;
+      if (want === "off" || now - b.t[i] > RECENT_MS) continue;
+      const day = b.days.find((d) => d.t * 1000 <= b.t[i] && b.t[i] < d.t * 1000 + 86_400_000);
+      if (!day) continue;
+      const th = day.thresholds, q = b.q[i];
+      const level = q >= th.strong ? "strong" : q >= th.medium ? "medium" : q >= th.low ? "low" : null;
+      const rank = { low: 1, medium: 2, strong: 3 } as const;
+      if (!level || rank[level] < rank[want]) continue;
+      if (!this.bigPending.length) this.bigFirst = Date.now();
+      this.bigPending.push({ t: b.t[i], sell: b.sell[i] === 1, q, p: b.p[i], level });
+    }
+    if (this.bigPending.length && Date.now() - this.bigFirst >= BIG_BATCH_MS) {
+      const list = this.bigPending;
+      this.bigPending = [];
+      const one = (x: (typeof list)[number]) => `${x.sell ? "SELL" : "BUY"} ${x.q.toLocaleString("en-US", { maximumFractionDigits: 3 })} ${this.base()} at ${this.fmt(x.p)} (${x.level})`;
+      const text = list.length === 1 ? `${this.symbol} big trade: ${one(list[0])}`
+        : `${this.symbol} ${list.length} big trades: ` + list.slice(0, 5).map(one).join("; ") + (list.length > 5 ? "; …" : "");
+      this.notify(text, 1);
+    }
+  }
+
+  private oiLast = 0;
+  private oiFired = { up: 0, down: 0 };
+  private oiBusy = false;
+
+  /** Live: open interest change over the chosen window; `priceAt` = the chart's price at a time (seconds). */
+  async checkOi(now: number, priceAt: (t: number) => number | null) {
+    const o = this.prefs.oi;
+    if (!o.on || this.oiBusy || Date.now() - this.oiLast < OI_POLL_MS || !this.symbol) return;
+    this.oiLast = Date.now();
+    this.oiBusy = true;
+    try {
+      const sym = this.symbol, W = o.minutes * 60, t1s = now / 1000;
+      const r = await getOi(sym, t1s - W - 900, t1s, 60);
+      if (sym !== this.symbol || r.t.length < 2) return;
+      const n = r.t.length, t1 = r.t[n - 1], v1 = r.oi[n - 1];
+      let k = -1;
+      for (let i = n - 1; i >= 0; i--) if (r.t[i] <= t1 - W) { k = i; break; }
+      if (k < 0 || t1 - r.t[k] > W * 2) return; // (no value about a window back)
+      const pct = ((v1 - r.oi[k]) / r.oi[k]) * 100, dir = pct >= 0 ? "up" : "down";
+      if (Math.abs(pct) < this.oiPct() || (o.dir !== "both" && o.dir !== dir)) return;
+      if (Date.now() - this.oiFired[dir] < W * 1000) return; // (once per window and direction)
+      this.oiFired[dir] = Date.now();
+      const p0 = priceAt(r.t[k]), p1 = priceAt(t1);
+      const pp = p0 && p1 ? ((p1 - p0) / p0) * 100 : null;
+      const sign = (x: number) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}%`;
+      // the usual reading of open interest against price (a hint, not a rule)
+      const hint = pp === null ? "" : dir === "up" ? (pp >= 0 ? "new longs?" : "new shorts?") : pp >= 0 ? "shorts closing (squeeze)?" : "longs closing / liquidations?";
+      this.notify(`${sym} open interest ${sign(pct)} in ${o.minutes} min` + (pp === null ? "" : `, price ${sign(pp)}: ${hint}`), 2);
+    } catch { /* the next poll tries again */ } finally {
+      this.oiBusy = false;
+    }
   }
 
   add(price: number) {
@@ -205,8 +326,12 @@ export class Alerts {
   }
 
   private fire(a: Alert, price: number) {
-    const text = `${a.symbol} ${a.dir === "up" ? "rose to" : "fell to"} ${this.fmt(a.price)} (now ${this.fmt(price)})`;
-    if (this.prefs.sound) chime(this.prefs.volume);
+    this.notify(`${a.symbol} ${a.dir === "up" ? "rose to" : "fell to"} ${this.fmt(a.price)} (now ${this.fmt(price)})`, 3);
+  }
+
+  /** Sound (`chimes` times), a note on the page, a system notification in the background, Telegram. */
+  private notify(text: string, chimes: number) {
+    if (this.prefs.sound) chime(this.prefs.volume, chimes);
     this.toast(`🔔 ${text}`);
     if (document.hidden) systemNotify("TonyFlowCharts alert", text);
     if (this.prefs.telegram) {
