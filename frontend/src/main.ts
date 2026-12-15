@@ -61,6 +61,7 @@ const els = {
   pfClear: $<HTMLButtonElement>("pf-clear"),
   pfType: $("pf-type"),
   pfPeriods: $("pf-periods"),
+  pfDays: $<HTMLSelectElement>("pf-days"),
   pfCustomCount: $("pf-custom-count"),
   pfVa: $<HTMLInputElement>("pf-va"),
   pfRow: $<HTMLSelectElement>("pf-row"),
@@ -411,6 +412,7 @@ function syncControls() {
   els.pfUndo.disabled = els.pfClear.disabled = state.pc.length === 0;
   if (document.activeElement !== els.pfVa) els.pfVa.value = String(state.pva);
   els.pfNaked.checked = state.pnp;
+  els.pfDays.value = String(state.pdn);
   els.fpImb.value = String(state.imb);
   for (const b of els.tfs.querySelectorAll<HTMLButtonElement>("button")) {
     b.classList.toggle("active", b.dataset.tf === state.tf);
@@ -529,7 +531,7 @@ async function loadOverlays() {
 function applyProfileSettings() {
   profiles.update({
     type: state.pt, periods: state.pp as Period[], row: state.prow === "auto" ? "auto" : Number(state.prow),
-    naked: state.pnp, custom: state.pc, va: state.pva,
+    naked: state.pnp, custom: state.pc, va: state.pva, days: state.pdn,
   });
   profiles.setEnabled(state.pf);
 }
@@ -1829,6 +1831,7 @@ async function init() {
     pf: fromUrl.pf ?? false,
     pt: fromUrl.pt ?? "vol",
     pp: fromUrl.pp ?? ["day", "vis"],
+    pdn: fromUrl.pdn ?? 0,
     pva: fromUrl.pva ?? 70,
     prow: fromUrl.prow ?? "auto",
     pnp: fromUrl.pnp ?? false,
@@ -1836,7 +1839,7 @@ async function init() {
     rs: fromUrl.rs ?? 50,
     live: fromUrl.live ?? false,
     ld: WEB ? Math.min(fromUrl.ld ?? 0, 2) : fromUrl.ld ?? 1,
-    lfh: WEB ? (fromUrl.lfh === undefined || fromUrl.lfh === null ? 1 : Math.min(fromUrl.lfh, 8)) : fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
+    lfh: WEB ? (fromUrl.lfh === undefined || fromUrl.lfh === null ? 1 : Math.min(fromUrl.lfh, 24)) : fromUrl.lfh === undefined ? 4 : fromUrl.lfh,
     dom: fromUrl.dom ?? false,
     mao: fromUrl.mao ?? false,
     hm: fromUrl.hm ?? false, // (beta: off until switched on)
@@ -1851,7 +1854,7 @@ async function init() {
     // live only: no history range, no replay, no files from this computer; filling is lighter (a browser)
     document.body.classList.add("web");
     state.live = true; fromUrl.live = true; fromUrl.start = undefined; fromUrl.rp = undefined;
-    for (const o of [...els.lvFill.options]) if (o.value === "all" || Number(o.value) > 8) o.remove();
+    for (const o of [...els.lvFill.options]) if (o.value === "all") o.remove(); // (a browser fills up to 24 hours)
     if (matchMedia("(max-width: 760px)").matches) state.dom = false; // (on a phone the ladder would take half the chart)
   }
   for (let d = 0; d <= (WEB ? 2 : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
@@ -2023,10 +2026,11 @@ async function init() {
   for (const cb of els.pfPeriods.querySelectorAll<HTMLInputElement>("input[data-period]")) {
     cb.onchange = () => {
       const k = cb.dataset.period!;
-      state.pp = ["day", "vis"].filter((x) => (x === k ? cb.checked : state.pp.includes(x)));
+      state.pp = ["day", "rth", "vis"].filter((x) => (x === k ? cb.checked : state.pp.includes(x)));
       pfChanged();
     };
   }
+  els.pfDays.onchange = () => { state.pdn = Number(els.pfDays.value); pfChanged(); };
   els.pfVa.onchange = () => {
     const v = Math.round(Number(els.pfVa.value));
     if (v >= 30 && v <= 99) { state.pva = v; pfChanged(); } else syncControls();

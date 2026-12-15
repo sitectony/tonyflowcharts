@@ -27,7 +27,8 @@ export interface ViewState {
   vwb: number[];        // enabled standard deviation bands
   pf: boolean;          // profiles on/off
   pt: "vol" | "ba" | "delta" | "dv";
-  pp: string[];         // periods: day, vis
+  pp: string[];         // periods: day, rth (US cash session), vis
+  pdn: number;          // day / US session profiles of only the last N days (0 = all)
   pva: number;          // value area %
   prow: string;         // "auto" or a row size
   pnp: boolean;         // extend untested POCs
@@ -88,7 +89,9 @@ export function readUrl(): Partial<ViewState> {
   if (p.has("pf")) out.pf = p.get("pf") === "1";
   const pt = p.get("pt");
   if (pt === "vol" || pt === "ba" || pt === "delta" || pt === "dv") out.pt = pt;
-  if (p.has("pp")) out.pp = (p.get("pp") ?? "").split(".").filter((x) => x === "day" || x === "vis");
+  if (p.has("pp")) out.pp = (p.get("pp") ?? "").split(".").filter((x) => x === "day" || x === "rth" || x === "vis");
+  const pdn = num("pdn");
+  if (pdn !== undefined && pdn >= 0 && pdn <= 31) out.pdn = Math.round(pdn);
   const pva = num("pva");
   if (pva !== undefined && pva >= 30 && pva <= 99) out.pva = pva;
   const prow = p.get("prow");
@@ -130,7 +133,7 @@ export function writeUrl(s: ViewState): void {
     bub: s.bub ? "1" : "0", bf: s.bf, bs: s.bs, bmin: String(s.bmin), bmax: s.bmax === null ? "" : String(s.bmax),
     btxt: s.btxt ? "1" : "0",
     vw: s.vw ? "1" : "0", vwm: s.vwm, vwn: String(s.vwn), vwu: s.vwu, vwb: s.vwb.join(""),
-    pf: s.pf ? "1" : "0", pt: s.pt, pp: s.pp.join("."), pva: String(s.pva), prow: s.prow, pnp: s.pnp ? "1" : "0",
+    pf: s.pf ? "1" : "0", pt: s.pt, pp: s.pp.join("."), pdn: String(s.pdn), pva: String(s.pva), prow: s.prow, pnp: s.pnp ? "1" : "0",
     pc: s.pc.map(([a, b]) => `${a}-${b}`).join("."),
     dom: s.dom ? "1" : "0", dw: String(s.dw),
     mao: s.mao ? "1" : "0", ma: masToUrl(s.ma ?? []),

@@ -24,7 +24,7 @@ import { historyEnd, mergeProfiles, type Engine } from "./engine";
 import { ui } from "./ui";
 
 export type ProfileType = "vol" | "ba" | "delta" | "dv";
-export type Period = "day" | "vis";
+export type Period = "day" | "rth" | "vis";   // rth = the US cash session, 9:30-16:00 New York time
 
 export interface ProfileSettings {
   type: ProfileType;
@@ -33,11 +33,12 @@ export interface ProfileSettings {
   row: "auto" | number;
   naked: boolean;              // extend untested POCs to the right
   custom: [number, number][];  // custom ranges, UTC seconds [from, to)
+  days: number;                // day and US session profiles of only the last N days (0 = every loaded day)
 }
 
 export interface ProfileContext { symbol: string; start: string; end: string; tfSeconds: number; tick: number; precision: number }
 
-interface Wanted { kind: "day" | "vis" | "custom"; from: number; to: number }
+interface Wanted { kind: "day" | "rth" | "vis" | "custom"; from: number; to: number }
 interface Levels { va: number; poc: number; vah: number; val: number; reach: number; pocRow: number; windowCenter: number; group: number }   // prices; reach = half the POC window
 interface Bins { rowPrice: number; center: number | null; low: number; b: Float64Array; s: Float64Array; maxTot: number; maxDelta: number }
 interface Clip { p0: number; p1: number }
@@ -69,7 +70,7 @@ for (let e = 0; e < 8; e++) for (const m of [1, 2, 5]) LADDER.push(m * 10 ** e);
 
 export class ProfileLayer {
   enabled = false;
-  settings: ProfileSettings = { type: "vol", periods: ["day", "vis"], va: 70, row: "auto", naked: false, custom: [] };
+  settings: ProfileSettings = { type: "vol", periods: ["day", "vis"], va: 70, row: "auto", naked: false, custom: [], days: 0 };
   /** Price height of the bars on screen (Auto) or the fixed row size. */
   row = 0;
   onRowChange: (row: number) => void = () => {};
@@ -214,14 +215,28 @@ export class ProfileLayer {
 
   private periodsWanted(): Wanted[] {
     const ctx = this.ctx!;
-    const out: Wanted[] = [];
-    if (this.settings.periods.includes("day")) {
-      const a = Date.parse(ctx.start + "T00:00:00Z") / 1000, b = Date.parse(ctx.end + "T00:00:00Z") / 1000;
-      for (let d = a; d <= b; d += 86400) out.push({ kind: "day", from: d, to: d + 86400 });
-    }
-    for (const [a, b] of this.settings.custom) out.push({ kind: "custom", from: a, to: b });
     const now = this.live?.now;
-    return now === undefined ? out : out.filter((w) => w.from < now); // nothing that has not begun yet
+    const begun = (w: Wanted) => now === undefined || w.from < now; // nothing that has not begun yet
+    const lastN = (ws: Wanted[]) => (this.settings.days > 0 ? ws.slice(-this.settings.days) : ws);
+    const a = Date.parse(ctx.start + "T00:00:00Z") / 1000, b = Date.parse(ctx.end + "T00:00:00Z") / 1000;
+    let out: Wanted[] = [];
+    if (this.settings.periods.includes("day")) {
+      const days: Wanted[] = [];
+      for (let d = a; d <= b; d += 86400) days.push({ kind: "day", from: d, to: d + 86400 });
+      out = out.concat(lastN(days.filter(begun)));
+    }
+    if (this.settings.periods.includes("rth")) {
+      const sessions: Wanted[] = [];
+      for (let d = a; d <= b; d += 86400) {
+        const wd = new Date(d * 1000).getUTCDay();
+        if (wd === 0 || wd === 6) continue; // (no cash session at the weekend)
+        const open = usOpen(d);
+        sessions.push({ kind: "rth", from: open, to: open + RTH_SECONDS });
+      }
+      out = out.concat(lastN(sessions.filter(begun)));
+    }
+    for (const [x, y] of this.settings.custom) out.push({ kind: "custom", from: x, to: y });
+    return out.filter(begun);
   }
 
   private onScreen(w: Wanted): { x0: number; x1: number } | null {
@@ -680,6 +695,13 @@ export class ProfileLayer {
 }
 
 // ------------------------------------------------------------------ helpers
+const RTH_SECONDS = 6.5 * 3600;   // 9:30-16:00
+const nyHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" });
+/** 9:30 New York time on a UTC day, in UTC seconds (13:30 UTC in summer time, 14:30 in winter). */
+function usOpen(day: number): number {
+  const summer = day + 13.5 * 3600;
+  return Number(nyHour.format(new Date(summer * 1000))) === 9 ? summer : summer + 3600;
+}
 const wkey = (w: { from: number; to: number }) => `${w.from}-${w.to}`;
 /** The part of a period that lies in finished days before the engine's base. */
 const histPart = (w: Wanted, e: Engine): Wanted => (w.to > e.base ? { kind: w.kind, from: w.from, to: e.base } : w);

@@ -162,9 +162,21 @@
               <span>Show</span>
               <div class="checks" id="pf-periods">
                 <label title="One profile per UTC day"><input type="checkbox" data-period="day" /> Each day</label>
+                <label title="One profile per US cash session: 9:30-16:00 New York time (summer and winter time), Monday to Friday"><input type="checkbox" data-period="rth" /> US session</label>
                 <label title="The candles on screen, at the right edge"><input type="checkbox" data-period="vis" /> Visible</label>
               </div>
             </div>
+            <label class="row" title="Day and US session profiles of only the last days (the newest one counts as 1)">
+              <span>Last</span>
+              <select id="pf-days">
+                <option value="0">all loaded days</option>
+                <option value="1">1 day</option>
+                <option value="2">2 days</option>
+                <option value="3">3 days</option>
+                <option value="5">5 days</option>
+                <option value="7">7 days</option>
+              </select>
+            </label>
             <div class="row">
               <span>Custom</span>
               <div class="pair">
@@ -185,7 +197,7 @@
               <input id="pf-naked" type="checkbox" /> <span>Extend untested POCs</span>
             </label>
             <div class="pop-note">
-              <span class="swatch poc"></span> POC &nbsp; <span class="swatch va"></span> VAH / VAL &nbsp; bright blue = value area
+              <span class="swatch poc"></span> POC &nbsp; <span class="swatch va"></span> VAH / VAL &nbsp; brighter = value area
             </div>
           </div>
         </div>
