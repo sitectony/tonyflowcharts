@@ -11,8 +11,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" />
     <title>TonyFlowCharts</title>
-    <script type="module" crossorigin src="./assets/index-gF2qwLDZ.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DKW8WKMB.css">
+    <script type="module" crossorigin src="./assets/index-BBIgPbGT.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cqt-hD2V.css">
   </head>
   <body>
     <header class="toolbar">
@@ -240,6 +240,32 @@
           <div class="pop-note">Or press <b>Alt+A</b> with the mouse over the chart: an alert at the cursor's price. An alert fires once
             when live trades reach its level (wicks too), then stays as "fired" until you arm it again.</div>
           <div id="al-list" class="al-list"></div>
+          <div class="pop-title al-tg-title">Big trades</div>
+          <label class="row" title="A message when a big trade of at least this strength appears live (the same Low / Medium / Strong as the bubbles)">
+            <span>Alert from</span>
+            <select id="al-big">
+              <option value="off">off</option>
+              <option value="low">Low and up</option>
+              <option value="medium">Medium and up</option>
+              <option value="strong">Strong only</option>
+            </select>
+          </label>
+          <div class="pop-note">Low = the day's biggest 0.05% of orders, Medium 0.01%, Strong 0.005%. Trades close together come as one message.
+            Early in the UTC day (few orders yet) the bar is lower, so more of them alert.</div>
+          <div class="pop-title al-tg-title">Open interest</div>
+          <label class="row" title="A message when open interest rises or falls this much within the window"><span>Alert</span><input id="al-oi-on" type="checkbox" /></label>
+          <div class="row">
+            <span>Change</span>
+            <div class="pair">
+              <input id="al-oi-pct" type="text" inputmode="decimal" style="width:60px" /><span class="muted">% in</span>
+              <select id="al-oi-min"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option></select>
+            </div>
+          </div>
+          <label class="row"><span>Direction</span>
+            <select id="al-oi-dir"><option value="both">rise or fall</option><option value="up">rise (new positions)</option><option value="down">fall (closing, liquidations)</option></select>
+          </label>
+          <div id="al-oi-hint" class="pop-note"></div>
+          <div class="pop-title al-tg-title">How alerts reach you</div>
           <label class="row" title="A short chime, made by this page"><span>Sound</span>
             <span class="pair"><input id="al-sound" type="checkbox" /><button id="al-test" class="btn">Test sound</button></span></label>
           <div class="pop-title al-tg-title">Telegram</div>
