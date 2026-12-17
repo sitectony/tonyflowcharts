@@ -12,32 +12,37 @@ jobs:
     timeout-minutes: 150
     strategy:
       fail-fast: false
-      max-parallel: 13
       matrix:
+        symbol: [BTCUSDT, ETHUSDT, SOLUSDT]
         month: [2025-12, 2026-01, 2026-02, 2026-03, 2026-04, 2026-05, 2026-06, 2026-07, 2026-08, 2026-09, 2026-10, 2026-11, 2026-12]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q pandas numpy pyarrow requests
-      - run: python research/prep.py ${{ matrix.month }} data 2026-12-15
+      - run: SYMBOL=${{ matrix.symbol }} python research/prep.py ${{ matrix.month }} data 2026-12-15
       - uses: actions/upload-artifact@v4
-        with: { name: "data-${{ matrix.month }}", path: data, retention-days: 7 }
+        with: { name: "data-${{ matrix.symbol }}-${{ matrix.month }}", path: data, retention-days: 7 }
   analyze:
     needs: prep
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -q pandas numpy pyarrow matplotlib tabulate
       - uses: actions/download-artifact@v4
-        with: { pattern: "data-*", path: data }
-      - run: ls -la data/*
-      - run: python research/analyze.py data results
-      - run: python research/analyze2.py data results
+        with: { pattern: "data-BTCUSDT-*", path: data/BTCUSDT }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "data-ETHUSDT-*", path: data/ETHUSDT }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "data-SOLUSDT-*", path: data/SOLUSDT }
+      - run: python research/analyze.py data/BTCUSDT results
+      - run: python research/analyze2.py data/BTCUSDT results
+      - run: |
+          for s in BTCUSDT ETHUSDT SOLUSDT; do python research/analyze3.py data/$s results $s; done
       - name: publish results to branch research-results
         run: |
           cd results

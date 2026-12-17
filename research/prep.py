@@ -11,8 +11,8 @@ Per day it keeps (raw trades are thrown away after use):
 import calendar, io, os, sys, time, zipfile
 import numpy as np, pandas as pd, requests
 
-SYMBOL = "BTCUSDT"
-BIN = 10.0
+SYMBOL = os.environ.get("SYMBOL", "BTCUSDT")
+BIN = {"BTCUSDT": 10.0, "ETHUSDT": 1.0, "SOLUSDT": 0.05}.get(SYMBOL, 10.0)
 BASE = "https://data.binance.vision/data/futures/um/daily"
 COLS = ["agg_trade_id", "price", "quantity", "first_trade_id", "last_trade_id", "transact_time", "is_buyer_maker"]
 
