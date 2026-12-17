@@ -1,0 +1,53 @@
+{
+ "rules": {
+  "value_area": 0.7,
+  "arm": 0.003,
+  "max_events_per_level": 3,
+  "hold_tolerance": 0.001,
+  "absorb_zone_in": 0.0005,
+  "absorb_zone_out": 0.0015,
+  "absorb_ratio": 3.0,
+  "oi_window_min": 15,
+  "oi_flush_q": 0.1,
+  "stop": 0.003,
+  "target": 0.006,
+  "max_hold_h": 4,
+  "fees": 0.001,
+  "random_every_min": 61
+ },
+ "grid": [
+  [
+   0.002,
+   0.002
+  ],
+  [
+   0.002,
+   0.004
+  ],
+  [
+   0.003,
+   0.003
+  ],
+  [
+   0.003,
+   0.006
+  ],
+  [
+   0.005,
+   0.005
+  ],
+  [
+   0.005,
+   0.01
+  ]
+ ],
+ "period": [
+  "2025-12-01 00:00:00",
+  "2026-12-15 23:59:00"
+ ],
+ "minutes": 547173,
+ "touches": 1650,
+ "evaluated": 1650,
+ "oi_points": 109440,
+ "oi_flush_share": 0.10071271929824561
+}
