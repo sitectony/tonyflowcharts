@@ -37,6 +37,7 @@ jobs:
         with: { pattern: "data-*", path: data }
       - run: ls -la data/*
       - run: python research/analyze.py data results
+      - run: python research/analyze2.py data results
       - name: publish results to branch research-results
         run: |
           cd results
