@@ -1,0 +1,46 @@
+name: research-val-vah
+on:
+  push:
+    branches: [research]
+    paths: [research/**, .github/workflows/research.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 13
+      matrix:
+        month: [2025-12, 2026-01, 2026-02, 2026-03, 2026-04, 2026-05, 2026-06, 2026-07, 2026-08, 2026-09, 2026-10, 2026-11, 2026-12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pandas numpy pyarrow requests
+      - run: python research/prep.py ${{ matrix.month }} data 2026-12-15
+      - uses: actions/upload-artifact@v4
+        with: { name: "data-${{ matrix.month }}", path: data, retention-days: 7 }
+  analyze:
+    needs: prep
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pandas numpy matplotlib tabulate
+      - uses: actions/download-artifact@v4
+        with: { pattern: "data-*", path: data }
+      - run: ls -la data/*
+      - run: python research/analyze.py data results
+      - name: publish results to branch research-results
+        run: |
+          cd results
+          git init -q -b research-results
+          git config user.name github-actions; git config user.email github-actions@github.com
+          git add -A && git commit -qm "results ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-results
