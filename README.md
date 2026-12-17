@@ -478,8 +478,9 @@ no account), keeps the trade stream complete trade by trade, shows today (and up
 there too. Open interest, the DOM ladder and the heatmap work as in the app (no ladder and heatmap on phones).
 
 Build: `cd frontend && npm ci && npm run build:web` gives `frontend/dist-web`, a plain static site.
-Cloudflare Pages: root directory `frontend`, build command `npm run build:web`, output directory `dist-web`,
-environment variable `NODE_VERSION` = `22`.
+Cloudflare (Workers & Pages → Create application → import this repository): build command
+`cd frontend && npm ci && npm run build:web`, deploy command `npx wrangler deploy` (wrangler.jsonc says what to
+publish), build variable `NODE_VERSION` = `22`.
 
 Binance does not give its futures data to some locations (the USA, for example): visitors there see a message
 instead of the chart.

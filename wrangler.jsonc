@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers: the website build of TonyFlowCharts (live only, talks to Binance from the browser).
+  // Cloudflare builds it with: cd frontend && npm ci && npm run build:web  ->  frontend/dist-web
+  "name": "tonyflowcharts",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./frontend/dist-web",
+    "not_found_handling": "single-page-application"
+  }
+}
