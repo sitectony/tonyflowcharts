@@ -1,0 +1,33 @@
+name: research-examples
+on:
+  push:
+    branches: [research]
+    paths: [research/examples.py, .github/workflows/examples.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas numpy pyarrow matplotlib tabulate
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: data-BTCUSDT-*
+          path: data/BTCUSDT
+          run-id: 50153657954
+          github-token: ${{ github.token }}
+      - run: python research/examples.py data/BTCUSDT examples
+      - name: publish
+        run: |
+          cd examples
+          git init -q -b research-examples
+          git config user.name github-actions; git config user.email github-actions@github.com
+          git add -A && git commit -qm "examples ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-examples
