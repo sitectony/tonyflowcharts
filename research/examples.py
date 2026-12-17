@@ -38,8 +38,8 @@ def draw(c, i, oi, lv, d, blind, fname, title):
             ax.axhline(entry * (1 + d * k * S), color=colr, lw=0.8, ls=":", alpha=0.9)
             ax.text(AFTER + 1.5, entry * (1 + d * k * S), lab, color=colr, fontsize=9, va="bottom", ha="right", clip_on=True)
         ax.axvline(0.5, color="#555", lw=0.8)
-    # keep the price scale the same in both versions
-    full = c.iloc[a:b]
+    # the blind chart must not hint at the future through its price scale
+    full = part if blind else c.iloc[a:b]
     lo, hi = full.l.min(), full.h.max()
     if not blind:
         lo, hi = min(lo, entry * (1 - S * 1.3) if d > 0 else lo), max(hi, entry * (1 + S * 1.3) if d < 0 else hi)
