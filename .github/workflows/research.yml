@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -q pandas numpy matplotlib tabulate
+      - run: pip install -q pandas numpy pyarrow matplotlib tabulate
       - uses: actions/download-artifact@v4
         with: { pattern: "data-*", path: data }
       - run: ls -la data/*
