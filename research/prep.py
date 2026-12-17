@@ -77,8 +77,14 @@ def trades_tables(df):
 
 
 def oi_table(df):
-    t = pd.to_datetime(df["create_time"], utc=True).astype("int64") // 10**6
-    return pd.DataFrame({"t": t.to_numpy(np.int64), "oi": df["sum_open_interest"].astype(float).to_numpy()})
+    ct = df["create_time"]
+    if pd.api.types.is_numeric_dtype(ct):
+        t = ct.astype("int64").to_numpy()
+        t = np.where(t > 10**14, t // 1000, np.where(t < 10**11, t * 1000, t))
+    else:
+        t = pd.to_datetime(ct.astype(str), utc=True).dt.as_unit("ms").astype("int64").to_numpy()
+    out = pd.DataFrame({"t": t.astype(np.int64), "oi": df["sum_open_interest"].astype(float).to_numpy()})
+    return out
 
 
 def main():
@@ -104,7 +110,10 @@ def main():
         parts["sec5"].append(sec5); parts["min1"].append(min1); parts["fp"].append(fp)
         mb = get(f"{BASE}/metrics/{SYMBOL}/{SYMBOL}-metrics-{day}.zip")
         if mb is not None:
-            parts["oi"].append(oi_table(read_zip_csv(mb)))
+            o = oi_table(read_zip_csv(mb))
+            if day.endswith("-01"):
+                print("  oi sample", o.head(2).to_dict("records"), len(o), flush=True)
+            parts["oi"].append(o)
         print(day, f"{n:,} trades", f"{time.time() - t0:.0f}s", flush=True)
     for k, v in parts.items():
         if v:
