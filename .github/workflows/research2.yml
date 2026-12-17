@@ -1,0 +1,29 @@
+name: research-setup
+on:
+  push:
+    branches: [research]
+    paths: [research/analyze2.py, .github/workflows/research2.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pandas numpy pyarrow matplotlib tabulate
+      - uses: actions/download-artifact@v4
+        with: { pattern: "data-*", path: data, run-id: 50144101607, github-token: ${{ github.token }} }
+      - run: python research/analyze2.py data results2
+      - name: publish
+        run: |
+          git fetch -q --depth 1 origin research-results
+          git checkout -q FETCH_HEAD
+          cp results2/* . && rm -rf results2 data
+          git config user.name github-actions; git config user.email github-actions@github.com
+          git add -A && git commit -qm "setup results ${{ github.sha }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:research-results
