@@ -2302,7 +2302,7 @@ init();
   };
   if (bc) bc.addEventListener("message", (e: MessageEvent) => {
     const w = e.data?.walls;
-    if (!w || w.symbol !== state.symbol) return;
+    if (!w || w.symbol !== symEl.value) return;
     Object.assign(data, { on: w.on, showEnded: w.showEnded, live: w.live, ended: w.ended, absorbs: w.absorbs });
     got = Date.now();
     if (wallsOn) sync();
