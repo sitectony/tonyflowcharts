@@ -499,6 +499,11 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
 - **Open interest** in the same window (section *Open interest* in *Exchanges*): Binance (with ~40 hours of 5-minute
   history), Bybit, OKX and Hyperliquid, each in coins, and **OI all futures** (their sum, from the moment all live
   ones have a value). The legend shows the change over the bar in %.
+- **Big orders** of every exchange: bubbles on the price pane (filled = spot, ring = futures, green = bought,
+  purple = sold, size = the order in dollars) and a **Tape** on the right. One order = the fills of one side within 30 ms.
+  Each exchange is measured against its own recent orders (top 1% / 0.5% / 0.2%, at least $20K), so a big Coinbase spot
+  order shows even though Binance trades far more. The largest ("whales") get a label. For a Hyperliquid whale the tape
+  also shows the taker's position in that coin, its leverage, entry and liquidation price, with a link to the address.
 - CVD starts from zero at 00:00 UTC, or never (*Reset*).
 - LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
 - An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps
