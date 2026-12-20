@@ -7,9 +7,9 @@ with sync_playwright() as p:
     logs = []
     pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
     pg.goto(base + "/cvd.html?s=BTCUSDT")
-    pg.evaluate("localStorage.setItem('tfc-cvd-on', JSON.stringify(['bnf','byf','perp'])); localStorage.setItem('tfc-cvd-tf','1'); localStorage.setItem('tfc-cvd-tab','walls'); localStorage.setItem('tfc-cvd-tape','true')")
+    pg.evaluate("localStorage.setItem('tfc-cvd-on', JSON.stringify(['bnf','byf','perp'])); localStorage.setItem('tfc-cvd-tf','1'); localStorage.setItem('tfc-cvd-tab','"walls"'); localStorage.setItem('tfc-cvd-tape','true')")
     pg.reload()
-    for k in range(8):
+    for k in range(6):
         time.sleep(60)
         txt = pg.inner_text("#walls-list")
         print(k + 1, "min:", txt.replace("\n", " | ")[:700], flush=True)
