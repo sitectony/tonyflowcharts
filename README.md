@@ -484,3 +484,19 @@ publish), build variable `NODE_VERSION` = `22`.
 
 Binance does not give its futures data to some locations (the USA, for example): visitors there see a message
 instead of the chart.
+
+## CVD by exchange (TonyFlowCharts)
+
+The **CVD ↗** button opens a second window with the cumulative delta of several exchanges, so the main chart stays light:
+price (Binance futures) on top, then one pane per exchange: Binance futures, Binance spot, Bybit futures and spot,
+OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All futures** (the sums). Choose the panes in
+*Exchanges*. Sizes are in the coin, so the panes compare directly (OKX contracts are converted).
+
+- The window follows the symbol chosen in the main chart (untick *follow chart* to keep its own).
+- Binance comes with about two days of history (1-minute klines, taker buy volume). The other exchanges have no public
+  history of the taker side, so they count from the moment the window is open; what was counted is kept for 3 days
+  in the browser and comes back next time.
+- CVD starts from zero at 00:00 UTC, or never (*Reset*).
+- LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
+- An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps
+  "reconnecting".
