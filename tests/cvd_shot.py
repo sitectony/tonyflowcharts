@@ -9,7 +9,7 @@ with sync_playwright() as p:
     pg.goto(base + "/cvd.html?s=BTCUSDT")
     pg.evaluate("localStorage.setItem('tfc-cvd-on', JSON.stringify(['bnf','byf','perp'])); localStorage.setItem('tfc-cvd-tf','1'); localStorage.setItem('tfc-cvd-tab', JSON.stringify('walls')); localStorage.setItem('tfc-cvd-tape','true')")
     pg.reload()
-    for k in range(6):
+    for k in range(4):
         time.sleep(60)
         txt = pg.inner_text("#walls-list")
         print(k + 1, "min:", txt.replace("\n", " | ")[:700], flush=True)

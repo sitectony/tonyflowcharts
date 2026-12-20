@@ -182,7 +182,7 @@ export class Walls {
           const r = Math.floor(p / step);
           rows.set(r, (rows.get(r) ?? 0) + q);
         }
-        if (rows.size < 5) continue;
+        if (rows.size < 3) continue; // (some exchanges send only the levels nearest the price)
         const sizes = [...rows.values()].sort((a, b) => a - b);
         const median = sizes[Math.floor(sizes.length / 2)];
         const minQ = Math.max(REL * median, (this.minUsd || 50_000) / mid);
@@ -291,7 +291,7 @@ export class Walls {
   panelHtml(coin: string, clock: (ms: number) => string): string {
     const v = [...this.venues.values()];
     const status = v.filter((x) => x.state !== "off").map((x) =>
-      `<span class="wv"><span class="dot ${x.state === "live" ? "on" : x.state === "absent" ? "off" : "wait"}"></span>${tag(x.src.id, x.src.spot)}${x.state === "absent" ? " (none)" : ""}</span>`).join(" ");
+      `<span class="wv" title="${x.note ?? ""}"><span class="dot ${x.state === "live" ? "on" : x.state === "absent" ? "off" : "wait"}"></span>${tag(x.src.id, x.src.spot)}${x.state === "absent" ? ` (${x.note || "none"})` : ""}</span>`).join(" ");
     let mid: number | null = null;
     for (const x of v) if (x.book.ready) { mid = x.book.mid(); if (mid) break; }
     const live = [...this.live.values()].filter((w) => this.shown(w));

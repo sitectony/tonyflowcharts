@@ -104,11 +104,11 @@ export const BOOKS: BookSource[] = [
   { id: "bnf", name: "Binance futures", spot: false, market: (b) => `${b}USDT`, open: binance(false) },
   { id: "bns", name: "Binance spot", spot: true, market: (b) => allowed("bns", b) ? `${coinOf(b)}USDT` : null, open: binance(true) },
   {
-    // Bybit: 500 levels, a snapshot then deltas on the same stream
+    // Bybit: 200 levels, a snapshot then deltas on the same stream
     id: "byf", name: "Bybit futures", spot: false, market: (b) => allowed("byf", b) ? `${b}USDT` : null,
     open: (base, book, st) => socket("wss://stream.bybit.com/v5/public/linear",
-      JSON.stringify({ op: "subscribe", args: [`orderbook.500.${base}USDT`] }), [JSON.stringify({ op: "ping" }), 20_000], (x) => {
-        if (x.op === "subscribe" && x.success === false) { st("absent"); return; }
+      JSON.stringify({ op: "subscribe", args: [`orderbook.200.${base}USDT`] }), [JSON.stringify({ op: "ping" }), 20_000], (x) => {
+        if (x.op === "subscribe" && x.success === false) { st("absent", String(x.ret_msg ?? "")); return; }
         if (!x.topic?.startsWith("orderbook") || !x.data) return;
         if (x.type === "snapshot" || x.data.u === 1) book.clear();
         for (const [p, q] of x.data.b ?? []) book.set(book.bids, Number(p), Number(q));
