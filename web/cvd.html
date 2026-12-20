@@ -8,9 +8,9 @@
     <title>CVD by exchange · TonyFlowCharts</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700&display=swap" />
-    <script type="module" crossorigin src="./assets/cvd-RUWQLhhI.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/tz-b_VWk_k4.js">
-    <link rel="stylesheet" crossorigin href="./assets/cvd-B9gy3sYJ.css">
+    <script type="module" crossorigin src="./assets/cvd-Xy7MXO0p.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/tz-veB1SeLt.js">
+    <link rel="stylesheet" crossorigin href="./assets/cvd-CNv9dIwR.css">
   </head>
   <body>
     <header class="bar">
@@ -24,7 +24,7 @@
           <option value="none">never</option>
         </select>
       </label>
-      <button id="tape-btn" class="btn" title="List of big orders">Tape</button>
+      <button id="tape-btn" class="btn" title="Big orders and walls">Tape</button>
       <div class="wrap">
         <button id="ex-btn" class="btn">Exchanges &#9662;</button>
         <div id="ex-pop" class="popover hidden">
@@ -37,6 +37,13 @@
           <div class="note" id="big-th"></div>
           <div class="note">Filled circle = spot (S), ring = futures (F). Green = bought, purple = sold. Every order from $100K (and the
             top 1% of each exchange) is kept, so a new filter applies to the whole history at once.</div>
+          <div class="ex-head">Walls (big limit orders)</div>
+          <div id="walls-ex"></div>
+          <label class="ex-row">Size <select id="walls-min"></select></label>
+          <label class="ex-row"><input id="walls-ended" type="checkbox" /> <span>show ended walls (✕ pulled, ● eaten, → moved)</span></label>
+          <div class="note">Line = a big limit order, thicker = bigger, green = bid, purple = ask. "held" = it took market orders
+            and stayed. ◆ = absorption, with what the open interest did. The Walls tab lists the standing ones and how each
+            exchange's walls usually end.</div>
           <div class="ex-head">History</div>
           <label class="ex-row">Keep in this browser <select id="keep"></select></label>
           <div class="note">Binance comes with about two days of history. The other exchanges count while this window is open,
@@ -47,7 +54,10 @@
     </header>
     <div class="main">
       <div id="chart"><div class="pane-legend price-legend" id="price-legend">Price · Binance futures</div></div>
-      <aside id="tape" class="hidden"><div class="tape-head">Big orders</div><div id="tape-list"></div></aside>
+      <aside id="tape" class="hidden">
+        <div class="tape-head"><button id="tab-tape" class="tab">Big orders</button><button id="tab-walls" class="tab">Walls</button></div>
+        <div id="tape-list"></div><div id="walls-list" class="hidden"></div>
+      </aside>
     </div>
   </body>
 </html>
