@@ -11,6 +11,9 @@ const SPOT_WS: string = env.VITE_BINANCE_SPOT_WS || "wss://stream.binance.com:94
 export class Book {
   bids = new Map<number, number>();
   asks = new Map<number, number>();
+  // a deeper picture from a REST snapshot every 30 s: the live streams carry only the levels near the price
+  deepBids = new Map<number, number>();
+  deepAsks = new Map<number, number>();
   ready = false;
   t = 0; // last update, local clock
   clear() { this.bids.clear(); this.asks.clear(); this.ready = false; }
@@ -29,7 +32,27 @@ export interface BookSource {
   spot: boolean;
   market(base: string): string | null;
   open(base: string, book: Book, st: (s: State, note?: string) => void): () => void;
+  /** a deep snapshot (thousands of levels), where the exchange gives one */
+  deep?(base: string): Promise<{ bids: [number, number][]; asks: [number, number][] } | null>;
 }
+
+// OKX contract value (coins per contract), asked once per coin
+const okxCt = new Map<string, Promise<number>>();
+function okxContract(coin: string): Promise<number> {
+  if (!okxCt.has(coin)) {
+    okxCt.set(coin, (async () => {
+      try {
+        const j = await (await fetch(`https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=${coin}-USDT-SWAP`)).json();
+        const v = Number(j?.data?.[0]?.ctVal);
+        if (v > 0) return v;
+      } catch { /* fall back */ }
+      return ({ BTC: 0.01, ETH: 0.1, SOL: 1 } as Record<string, number>)[coin] ?? 0;
+    })());
+  }
+  return okxCt.get(coin)!;
+}
+/** Hyperliquid groups its book by significant figures: pick the grouping nearest 0.02% of the price. */
+const hlSig = (price: number) => Math.max(2, Math.min(5, Math.ceil(Math.log10(price)) - Math.floor(Math.log10(price * 0.0002))));
 
 const ONLY_HERE: Record<string, string[]> = { LIT: ["bnf", "hl"] };
 const allowed = (id: string, b: string) => !ONLY_HERE[b] || ONLY_HERE[b].includes(id);
@@ -102,7 +125,16 @@ function binance(spot: boolean) {
 
 export const BOOKS: BookSource[] = [
   { id: "bnf", name: "Binance futures", spot: false, market: (b) => `${b}USDT`, open: binance(false) },
-  { id: "bns", name: "Binance spot", spot: true, market: (b) => allowed("bns", b) ? `${coinOf(b)}USDT` : null, open: binance(true) },
+  {
+    id: "bns", name: "Binance spot", spot: true, market: (b) => allowed("bns", b) ? `${coinOf(b)}USDT` : null, open: binance(true),
+    deep: async (b) => {
+      const r = await fetch(`${SPOT_REST}/api/v3/depth?symbol=${coinOf(b)}USDT&limit=5000`);
+      if (!r.ok) return null;
+      const j = await r.json(), k = unit(b).k;
+      const conv = (l: string[][]) => l.map(([p, q]) => [Number(p) * k, Number(q) / k] as [number, number]);
+      return { bids: conv(j.bids), asks: conv(j.asks) };
+    },
+  },
   {
     // Bybit: 200 levels, a snapshot then deltas on the same stream
     id: "byf", name: "Bybit futures", spot: false, market: (b) => allowed("byf", b) ? `${b}USDT` : null,
@@ -124,12 +156,7 @@ export const BOOKS: BookSource[] = [
       let stop: (() => void) | null = null, dead = false;
       (async () => {
         const inst = `${coinOf(base)}-USDT-SWAP`;
-        let ct = 0;
-        try {
-          const j = await (await fetch(`https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=${inst}`)).json();
-          ct = Number(j?.data?.[0]?.ctVal) || 0;
-        } catch { /* fall back below */ }
-        ct ||= ({ BTC: 0.01, ETH: 0.1, SOL: 1 } as Record<string, number>)[coinOf(base)] ?? 0;
+        const ct = await okxContract(coinOf(base));
         if (!ct) { st("absent", "contract size unknown"); return; }
         const k = ct / unit(base).k; // contracts -> window lots
         const pk = unit(base).k;
@@ -148,12 +175,42 @@ export const BOOKS: BookSource[] = [
       })();
       return () => { dead = true; stop?.(); };
     },
+    deep: async (b) => {
+      const ct = await okxContract(coinOf(b));
+      if (!ct) return null;
+      const r = await fetch(`https://www.okx.com/api/v5/market/books-full?instId=${coinOf(b)}-USDT-SWAP&sz=5000`);
+      if (!r.ok) return null;
+      const d = (await r.json())?.data?.[0];
+      if (!d) return null;
+      const k = ct / unit(b).k, pk = unit(b).k;
+      const conv = (l: string[][]) => l.map(([p, q]) => [Number(p) * pk, Number(q) * k] as [number, number]);
+      return { bids: conv(d.bids), asks: conv(d.asks) };
+    },
   },
   {
-    // Hyperliquid: only the 20 levels nearest the price on each side, the whole book every update
+    // Hyperliquid: 20 levels a side, the whole book every update; grouped by significant figures so that the
+    // 20 levels reach about 0.4% from the price (for BTC: $10 levels)
     id: "hl", name: "Hyperliquid", spot: false, market: (b) => allowed("hl", b) ? hlName(b) : null,
-    open: (base, book, st) => socket("wss://api.hyperliquid.xyz/ws",
-      JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin: hlName(base) } }), [JSON.stringify({ method: "ping" }), 30_000], (x) => {
+    open: (base, book, st) => {
+      let stop: (() => void) | null = null, dead = false;
+      (async () => {
+        let sig = 5;
+        try {
+          const r = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "allMids" }) });
+          const px = Number((await r.json())?.[hlName(base)]);
+          if (px > 0) sig = hlSig(px);
+        } catch { /* finest grouping */ }
+        if (dead) return;
+        stop = hlBook(base, sig, book, st);
+      })();
+      return () => { dead = true; stop?.(); };
+    },
+  },
+];
+
+function hlBook(base: string, sig: number, book: Book, st: (s: State, n?: string) => void) {
+  return socket("wss://api.hyperliquid.xyz/ws",
+      JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin: hlName(base), nSigFigs: sig } }), [JSON.stringify({ method: "ping" }), 30_000], (x) => {
         if (x.channel === "error") { st("absent"); return; }
         if (x.channel !== "l2Book" || !x.data?.levels) return;
         book.bids.clear(); book.asks.clear();
@@ -162,6 +219,5 @@ export const BOOKS: BookSource[] = [
         for (const l of asks) book.set(book.asks, Number(l.px), Number(l.sz));
         book.t = Date.now();
         if (!book.ready) { book.ready = true; st("live"); }
-      }, () => st("connecting"), () => { book.ready = false; st("down"); }),
-  },
-];
+      }, () => st("connecting"), () => { book.ready = false; st("down"); });
+}

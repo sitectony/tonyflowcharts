@@ -65,7 +65,7 @@ function rowStep(price: number): number {
 }
 
 interface Venue {
-  src: BookSource; book: Book; state: State | "off"; note?: string; stop?: () => void;
+  src: BookSource; book: Book; state: State | "off"; note?: string; stop?: () => void; deepTimer?: number;
   cand: Map<string, number>;              // row key -> since when it looks like a wall
   hits: Map<string, { t: number; q: number }[]>; // recent market volume per row (15 s)
 }
@@ -125,6 +125,17 @@ export class Walls {
     if (!v.src.market(this.base)) { v.state = "absent"; v.note = "not listed"; return; }
     v.state = "connecting";
     v.stop = v.src.open(this.base, v.book, (s, n) => { v.state = s; v.note = n; this.onChange(); });
+    if (v.src.deep) {
+      const base = this.base, deep = v.src.deep;
+      const pull = () => deep(base).then((d) => {
+        if (!d || base !== this.base) return;
+        v.book.deepBids = new Map(d.bids); v.book.deepAsks = new Map(d.asks);
+      }).catch(() => { /* the live part still works */ });
+      pull();
+      v.deepTimer = window.setInterval(pull, 30_000);
+      const stop = v.stop;
+      v.stop = () => { window.clearInterval(v.deepTimer); stop(); };
+    }
   }
 
   setOn(ids: string[]) {
@@ -175,10 +186,19 @@ export class Walls {
       const mid = v.book.mid() ?? mid0;
       // forget hits older than 15 s
       for (const [k, h] of v.hits) { while (h.length && h[0].t < now - 15_000) h.shift(); if (!h.length) v.hits.delete(k); }
-      for (const [bid, side] of [[true, v.book.bids], [false, v.book.asks]] as const) {
+      for (const [bid, side, deepSide] of [[true, v.book.bids, v.book.deepBids], [false, v.book.asks, v.book.deepAsks]] as const) {
         const rows = new Map<number, number>();
+        let edge = bid ? Infinity : -Infinity; // how far the live stream reaches
         for (const [p, q] of side) {
           if (Math.abs(p / mid - 1) > RANGE) continue;
+          const r = Math.floor(p / step);
+          rows.set(r, (rows.get(r) ?? 0) + q);
+          edge = bid ? Math.min(edge, p) : Math.max(edge, p);
+        }
+        // beyond that, the deep snapshot (refreshed every 30 s)
+        for (const [p, q] of deepSide) {
+          if (Math.abs(p / mid - 1) > RANGE || (bid ? p >= edge : p <= edge)) continue;
+          if (bid ? p > mid : p < mid) continue;
           const r = Math.floor(p / step);
           rows.set(r, (rows.get(r) ?? 0) + q);
         }
