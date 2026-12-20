@@ -326,8 +326,8 @@ export class Walls {
       const d = mid ? ((w.price / mid - 1) * 100).toFixed(2) + "%" : "";
       return `<div class="wl ${w.bid ? "b" : "a"}"><span class="wp">${w.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}</span>` +
         `<span class="tp-x">${CODE[w.src]} <i class="mk ${w.spot ? "s" : "f"}">${w.spot ? "S" : "F"}</i></span>` +
-        `<span class="wq">${fmtQ(w.size)} ${coin}</span><span class="wu">${fmtUsd(w.size * w.price)}</span>` +
-        `<span class="wd">${d}</span><div class="wn">${age < 1 ? "new" : age + " min"}${notes.length ? " · " + notes.join(" · ") : ""}</div></div>`;
+        `<span class="wu">${fmtUsd(w.size * w.price)}</span><span class="wd">${d}</span>` +
+        `<div class="wn">${fmtQ(w.size)} ${coin} · ${age < 1 ? "new" : age + " min"}${notes.length ? " · " + notes.join(" · ") : ""}</div></div>`;
     };
     const reps = Object.entries(this.rep).filter(([k]) => this.on.includes(k.split("|")[0])).map(([k, r]) => {
       const [src, s] = k.split("|");

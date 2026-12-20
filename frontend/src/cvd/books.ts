@@ -52,7 +52,7 @@ function okxContract(coin: string): Promise<number> {
   return okxCt.get(coin)!;
 }
 /** Hyperliquid groups its book by significant figures: pick the grouping nearest 0.02% of the price. */
-const hlSig = (price: number) => Math.max(2, Math.min(5, Math.ceil(Math.log10(price)) - Math.floor(Math.log10(price * 0.0002))));
+const hlSig = (price: number) => Math.max(2, Math.min(5, Math.ceil(Math.log10(price)) - Math.ceil(Math.log10(price * 0.0002))));
 
 const ONLY_HERE: Record<string, string[]> = { LIT: ["bnf", "hl"] };
 const allowed = (id: string, b: string) => !ONLY_HERE[b] || ONLY_HERE[b].includes(id);
