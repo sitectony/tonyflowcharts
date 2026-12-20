@@ -41,7 +41,9 @@ export interface Big {
 }
 interface Group { buy: boolean; t0: number; q: number; usd: number; who?: string }
 
-export const CODE: Record<string, string> = { bnf: "BN", bns: "BN spot", byf: "BY", bys: "BY spot", okf: "OKX", oks: "OKX spot", cb: "CB", hl: "HL" };
+export const CODE: Record<string, string> = { bnf: "BN", bns: "BN", byf: "BY", bys: "BY", okf: "OKX", oks: "OKX", cb: "CB", hl: "HL" };
+/** "BN F" (futures) / "BN S" (spot): which exchange and which market */
+const tag = (src: string, spot: boolean) => `${CODE[src]} ${spot ? "S" : "F"}`;
 const BUY = "102,228,102", SELL = "185,150,217";
 
 export const fmtUsd = (v: number) => "$" + (v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : (v / 1e3).toFixed(0) + "K");
@@ -192,7 +194,7 @@ export class BigTrades {
     const [kind, v] = this.filter.split(":");
     if (kind !== "rel") return "";
     const i = Number(v) - 1;
-    return [...this.venues.values()].filter((x) => x.big).map((x) => `${CODE[x.id]} ≥ ${fmtUsd(Math.max(FLOOR_USD, x.big![i]))}`).join(" · ");
+    return [...this.venues.values()].filter((x) => x.big).map((x) => `${tag(x.id, x.spot)} ≥ ${fmtUsd(Math.max(FLOOR_USD, x.big![i]))}`).join(" · ");
   }
 
   /** Orders between two times (binary search on the time-sorted list). */
@@ -259,7 +261,7 @@ class BigView implements IPrimitivePaneView {
               ctx.lineWidth = whale ? 2.5 : 1.6; ctx.strokeStyle = `rgba(${c},${whale ? 1 : 0.85})`; ctx.stroke();
             }
             if (whale && p.big.labels) {
-              const txt = `${CODE[b.src]} ${fmtUsd(b.usd)}`;
+              const txt = `${tag(b.src, b.spot)} ${fmtUsd(b.usd)}`;
               const w = ctx.measureText(txt).width;
               const lx = x + r + 4 + w + 4 > mediaSize.width ? x - r - 4 - w : x + r + 4; // left of the bubble near the edge
               ctx.fillStyle = "rgba(20,20,20,0.8)";
@@ -298,7 +300,7 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
     const sep = day !== lastDay && lastDay ? `<div class="tp-day">${day}</div>` : "";
     lastDay = day;
     return sep + `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
-      `<span class="tp-x">${CODE[b.src]}</span><b class="${b.buy ? "up" : "down"}">${b.buy ? "BUY" : "SELL"}</b>` +
+      `<span class="tp-x" title="${b.spot ? "spot" : "futures"}">${CODE[b.src]} <i class="mk ${b.spot ? "s" : "f"}">${b.spot ? "S" : "F"}</i></span><b class="${b.buy ? "up" : "down"}">${b.buy ? "BUY" : "SELL"}</b>` +
       `<span class="tp-q">${fmtQ(b.q)}</span><span class="tp-u">${fmtUsd(b.usd)}</span>${link}${pos}</div>`;
   }).join("");
 }

@@ -36,10 +36,13 @@ body { display: flex; flex-direction: column; }
 .tp.whale { background: #1f1c14; }
 .tp.whale .tp-u { color: var(--gold); font-weight: 700; }
 .tp-t { color: var(--muted); font-variant-numeric: tabular-nums; }
-.tp-x { font-weight: 600; min-width: 52px; }
+.tp-x { font-weight: 600; min-width: 60px; }
 .tp-q, .tp-u { font-variant-numeric: tabular-nums; }
 .tp a { color: #4fc3c7; text-decoration: none; }
 .tp-pos { width: 100%; color: #cfc6b0; font-size: 11px; }
 .ex-row select { margin-left: auto; }
 @media (max-width: 700px) { .main { flex-direction: column; } #tape { width: auto; height: 34%; border-left: 0; border-top: 1px solid var(--line); } }
 .tp-day { padding: 4px 10px; color: var(--muted); font-size: 11px; background: #1b1b1b; }
+.mk { font-style: normal; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; vertical-align: 1px; }
+.mk.s { background: #d9a441; color: #1a1408; }
+.mk.f { border: 1px solid #8b949e; color: #c9d1d9; }
