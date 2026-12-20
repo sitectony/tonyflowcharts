@@ -46,3 +46,6 @@ body { display: flex; flex-direction: column; }
 .mk { font-style: normal; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; vertical-align: 1px; }
 .mk.s { background: #d9a441; color: #1a1408; }
 .mk.f { border: 1px solid #8b949e; color: #c9d1d9; }
+.tp.streak { background: #17201a; }
+.tp.streak.s { background: #1d1722; }
+.tp.streak .tp-u { font-weight: 700; }

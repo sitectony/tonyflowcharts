@@ -8,6 +8,11 @@
 //   - or against each exchange's own orders: top 1% / 0.5% / 0.2%
 // On the price pane: filled circle = spot, ring = futures; green = bought, purple = sold; size grows with the order.
 // Whales get a label; a tape on the right lists them. Hyperliquid orders from $500K also show the taker's position.
+//
+// Streaks: a big buyer often splits his order into hundreds of small ones (algorithms, TWAP), so no single order
+// is big while the delta runs. A streak is a minute in which one exchange's net market buying (or selling) is
+// unusual for it: at least $300K and above 99% of its recent minutes. It is shown as a tag on the chart and a line
+// in the tape: "CB S  BUY streak  $1.2M · 45 s · 310 trades".
 
 import type {
   IChartApi, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, SeriesType, Time,
@@ -41,6 +46,11 @@ export interface Big {
 }
 interface Group { buy: boolean; t0: number; q: number; usd: number; who?: string; oid?: string }
 
+export interface Streak { t: number; t1: number; src: string; spot: boolean; buy: boolean; usd: number; n: number; p: number }
+const STREAK_MS = 60_000;
+const STREAK_MIN_USD = 300_000;
+const STREAK_Q = 0.99;
+
 export const CODE: Record<string, string> = { bnf: "BN", bns: "BN", byf: "BY", bys: "BY", okf: "OKX", oks: "OKX", cb: "CB", hl: "HL" };
 /** "BN F" (futures) / "BN S" (spot): which exchange and which market */
 const tag = (src: string, spot: boolean) => `${CODE[src]} ${spot ? "S" : "F"}`;
@@ -61,8 +71,32 @@ class Venue {
   whale: number[] | null;
   pending: Group | null = null;
   sinceSort = 0;
-  constructor(public id: string, public spot: boolean, saved: { big: number[]; whale: number[] } | null) {
-    this.big = saved?.big ?? null; this.whale = saved?.whale ?? null;
+  // streaks: market trades of the last minute (signed dollars), and how unusual a minute is for this exchange
+  win: { t: number; v: number; q: number }[] = [];
+  head = 0; net = 0; cnt = 0; sumUsd = 0; sumQ = 0;
+  samples: number[] = []; sAt = 0; lastSample = 0;
+  streakQ: number | null;
+  active: Streak | null = null;
+  constructor(public id: string, public spot: boolean, saved: { big: number[]; whale: number[]; streak?: number } | null) {
+    this.big = saved?.big ?? null; this.whale = saved?.whale ?? null; this.streakQ = saved?.streak ?? null;
+  }
+  trade(t: number, v: number, q: number) {
+    this.win.push({ t, v, q }); this.net += v; this.cnt++; this.sumUsd += Math.abs(v); this.sumQ += q;
+    while (this.head < this.win.length && this.win[this.head].t < t - STREAK_MS) {
+      const x = this.win[this.head++]; this.net -= x.v; this.cnt--; this.sumUsd -= Math.abs(x.v); this.sumQ -= x.q;
+    }
+    if (this.head > 5000) { this.win = this.win.slice(this.head); this.head = 0; }
+  }
+  /** Every 5 s: one sample of the minute's net, for this exchange's own percentile. */
+  sample(now: number) {
+    if (now - this.lastSample < 5000 || !this.cnt) return;
+    this.lastSample = now;
+    const a = Math.abs(this.net);
+    if (this.samples.length < 720) this.samples.push(a); else { this.samples[this.sAt] = a; this.sAt = (this.sAt + 1) % 720; }
+    if (this.samples.length >= 120 && this.samples.length % 12 === 0) {
+      const s = [...this.samples].sort((x, y) => x - y);
+      this.streakQ = s[Math.floor(STREAK_Q * (s.length - 1))];
+    }
   }
   push(usd: number) {
     if (this.recent.length < RECENT) this.recent.push(usd); else { this.recent[this.at] = usd; this.at = (this.at + 1) % RECENT; }
@@ -84,6 +118,9 @@ export class BigTrades {
   spot = true;
   perp = true;
   list: Big[] = [];             // time-sorted
+  streaks: Streak[] = [];       // time-sorted
+  showStreaks: boolean;
+  private dirtyStreak = new Set<number>();
   private venues = new Map<string, Venue>();
   private symbol = "";
   private coin = "";
@@ -97,6 +134,7 @@ export class BigTrades {
     this.labels = ls.get("tfc-cvd-big-labels", true);
     this.spot = ls.get("tfc-cvd-big-spot", true);
     this.perp = ls.get("tfc-cvd-big-perp", true);
+    this.showStreaks = ls.get("tfc-cvd-streaks", true);
     this.timer = window.setInterval(() => this.flushOld(), 100);
   }
 
@@ -106,16 +144,23 @@ export class BigTrades {
     this.symbol = symbol; this.coin = coin;
     this.venues.clear();
     this.list = [];
+    this.streaks = [];
     this.dirty.clear();
+    this.dirtyStreak.clear();
     try { localStorage.removeItem(`tfc-cvd-bigs-${symbol}`); } catch { /* older versions kept 3 days there */ }
     const chunks = await getDays<Big>(symbol, "big", dayOf(Date.now()) - days + 1);
     if (symbol !== this.symbol) return;
     const loaded = chunks.flat();
     this.list = loaded.concat(this.list).sort((a, b) => a.t - b.t);
+    const st = await getDays<Streak>(symbol, "streak", dayOf(Date.now()) - days + 1);
+    if (symbol !== this.symbol) return;
+    this.streaks = st.flat().concat(this.streaks).sort((a, b) => a.t - b.t);
     this.onChange();
   }
 
   setFilter(f: Filter) { this.filter = f; ls.set("tfc-cvd-big-filter", f); this.onChange(); }
+  setStreaks(on: boolean) { this.showStreaks = on; ls.set("tfc-cvd-streaks", on); this.onChange(); }
+  streakShown(s: Streak) { return this.filter !== "off" && this.showStreaks && (s.spot ? this.spot : this.perp); }
   setKinds(spot: boolean, perp: boolean) { this.spot = spot; this.perp = perp; ls.set("tfc-cvd-big-spot", spot); ls.set("tfc-cvd-big-perp", perp); this.onChange(); }
 
   /** Does the current filter show this order (1), as a whale (2), or not (0)? */
@@ -135,7 +180,8 @@ export class BigTrades {
   private venue(id: string, spot: boolean) {
     let v = this.venues.get(id);
     if (!v) {
-      v = new Venue(id, spot, ls.get(`tfc-cvd-q2-${this.symbol}-${id}`, null));
+      v = new Venue(id, spot, ls.get(`tfc-cvd-q2-${this.symbol}-${id}`, null) ?? (ls.get(`tfc-cvd-qs-${this.symbol}-${id}`, null) !== null ? { big: [], whale: [], streak: ls.get(`tfc-cvd-qs-${this.symbol}-${id}`, 0) } : null));
+      if (v.big && !v.big.length) { v.big = null; v.whale = null; }
       this.venues.set(id, v);
     }
     return v;
@@ -146,6 +192,7 @@ export class BigTrades {
     for (const t of trades) {
       const usd = t.q * t.p;
       if (!(usd > 0)) continue;
+      v.trade(t.t, t.buy ? usd : -usd, t.q);
       const g = v.pending;
       // one order: the same taker order id where the exchange gives it, else the same side within 30 ms
       const same = g && g.buy === t.buy && (t.oid && g.oid ? t.oid === g.oid : t.t - g.t0 <= 30);
@@ -153,11 +200,36 @@ export class BigTrades {
       if (g) this.close(v);
       v.pending = { buy: t.buy, t0: t.t, q: t.q, usd, who: t.who, oid: t.oid };
     }
+    if (trades.length) this.streak(v, trades[trades.length - 1].t);
+  }
+
+  /** Start, grow or end this exchange's streak after new trades. */
+  private streak(v: Venue, t: number) {
+    if (v.streakQ === null) return;
+    const thr = Math.max(STREAK_MIN_USD, v.streakQ);
+    const a = Math.abs(v.net), buy = v.net > 0;
+    const s = v.active;
+    if (s && (s.buy !== buy || a < thr * 0.5)) { v.active = null; return; }       // over
+    if (s) {
+      s.t1 = t;
+      if (a > s.usd) { s.usd = a; s.n = v.cnt; s.p = v.sumUsd / v.sumQ; this.dirtyStreak.add(dayOf(s.t)); this.onChange(); }
+      return;
+    }
+    if (a < thr) return;
+    const n: Streak = { t: v.win[v.head]?.t ?? t, t1: t, src: v.id, spot: v.spot, buy, usd: a, n: v.cnt, p: v.sumUsd / v.sumQ };
+    v.active = n;
+    this.streaks.push(n);
+    if (this.streaks.length > 20_000) this.streaks.splice(0, this.streaks.length - 20_000);
+    this.dirtyStreak.add(dayOf(n.t));
+    this.onChange();
   }
 
   private flushOld() {
     const now = Date.now();
-    for (const v of this.venues.values()) if (v.pending && now - v.pending.t0 > 150) this.close(v);
+    for (const v of this.venues.values()) {
+      if (v.pending && now - v.pending.t0 > 150) this.close(v);
+      v.sample(now);
+    }
   }
 
   private close(v: Venue) {
@@ -182,7 +254,16 @@ export class BigTrades {
   async save() {
     if (!this.symbol) return;
     const sym = this.symbol;
-    for (const v of this.venues.values()) if (v.big && v.whale) ls.set(`tfc-cvd-q2-${sym}-${v.id}`, { big: v.big, whale: v.whale });
+    for (const v of this.venues.values()) {
+      if (v.big && v.whale) ls.set(`tfc-cvd-q2-${sym}-${v.id}`, { big: v.big, whale: v.whale, streak: v.streakQ ?? undefined });
+      else if (v.streakQ !== null) ls.set(`tfc-cvd-qs-${sym}-${v.id}`, v.streakQ);
+    }
+    const sdays = [...this.dirtyStreak];
+    this.dirtyStreak.clear();
+    for (const d of sdays) {
+      const lo = d * 86_400_000, hi = lo + 86_400_000;
+      await putDay(sym, "streak", d, this.streaks.filter((x) => x.t >= lo && x.t < hi));
+    }
     const days = [...this.dirty];
     this.dirty.clear();
     for (const d of days) {
@@ -245,6 +326,16 @@ class BigView implements IPrimitivePaneView {
             if (x === null || y === null || x < -30 || x > mediaSize.width + 30) continue;
             vis.push([x, y, b, s === 2]);
           }
+          // streaks: a tag at the minute they started, at the average price of that minute
+          const tags: [number, number, Streak][] = [];
+          if (p.big.showStreaks) {
+            const from = p.msOf(Number(range.from)) - 3_600_000, to = p.msOf(Number(range.to)) + 3_600_000;
+            for (const s of p.big.streaks) {
+              if (s.t < from || s.t > to || !p.big.streakShown(s)) continue;
+              const x = ts.timeToCoordinate(p.timeOf(s.t)), y = p.series.priceToCoordinate(s.p);
+              if (x !== null && y !== null && x > -60 && x < mediaSize.width + 10) tags.push([x, y, s]);
+            }
+          }
           if (vis.length > 3000) vis = vis.sort((a, b) => b[2].usd - a[2].usd).slice(0, 3000); // the largest when there are too many
           vis.sort((a, b) => a[2].usd - b[2].usd); // the biggest drawn last, on top
           const top = vis.length ? vis[vis.length - 1][2].usd : 1;
@@ -272,6 +363,19 @@ class BigView implements IPrimitivePaneView {
               ctx.fillText(txt, lx, y);
             }
           }
+          for (const [x, y, s] of tags) {
+            const c = s.buy ? BUY : SELL;
+            const txt = `${s.buy ? "▲" : "▼"} ${tag(s.src, s.spot)} ${fmtUsd(s.usd)}`;
+            const w = ctx.measureText(txt).width + 10;
+            const ty = s.buy ? y + 14 : y - 14;   // buying streak under the price, selling above
+            const lx = Math.min(Math.max(2, x - w / 2), mediaSize.width - w - 2);
+            ctx.fillStyle = "rgba(20,20,20,0.88)";
+            ctx.fillRect(lx, ty - 9, w, 18);
+            ctx.lineWidth = 1.2; ctx.strokeStyle = `rgb(${c})`;
+            ctx.strokeRect(lx + 0.5, ty - 8.5, w - 1, 17);
+            ctx.fillStyle = `rgb(${c})`;
+            ctx.fillText(txt, lx + 5, ty);
+          }
         });
       },
     };
@@ -286,9 +390,25 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
     const s = big.shows(big.list[i]);
     if (s) rows.push([big.list[i], s === 2]);
   }
-  if (!rows.length) return `<div class="tape-empty">No orders of this size yet. Lower the filter in Exchanges → Big orders.</div>`;
+  const streaks = big.showStreaks ? big.streaks.filter((s) => big.streakShown(s)).slice(-30) : [];
+  if (!rows.length && !streaks.length) return `<div class="tape-empty">No orders of this size yet. Lower the filter in Exchanges → Big orders.</div>`;
   let lastDay = "";
-  return rows.map(([b, whale]) => {
+  type Item = { t: number; html: string };
+  const items: Item[] = streaks.map((s) => ({
+    t: s.t,
+    html: `<div class="tp streak ${s.buy ? "b" : "s"}"><span class="tp-t">${fmtTime(s.t)}</span>` +
+      `<span class="tp-x" title="${s.spot ? "spot" : "futures"}">${CODE[s.src]} <i class="mk ${s.spot ? "s" : "f"}">${s.spot ? "S" : "F"}</i></span>` +
+      `<b class="${s.buy ? "up" : "down"}">${s.buy ? "BUY" : "SELL"} streak</b><span class="tp-u">${fmtUsd(s.usd)}</span>` +
+      `<div class="tp-pos">net market ${s.buy ? "buying" : "selling"} in one minute · ${Math.max(1, Math.round((s.t1 - s.t) / 1000))} s · ${s.n.toLocaleString("en-US")} trades</div></div>`,
+  }));
+  return items.concat(rows.map(([b, whale]) => ({ t: b.t, html: row(b, whale) }))).sort((a, b) => b.t - a.t).slice(0, 90).map((it) => {
+    const day = new Date(it.t).toISOString().slice(0, 10);
+    const sep = day !== lastDay && lastDay ? `<div class="tp-day">${day}</div>` : "";
+    lastDay = day;
+    return sep + it.html;
+  }).join("");
+
+  function row(b: Big, whale: boolean) {
     let pos = "";
     if (b.pos && b.pos.size !== 0) {
       const side = b.pos.size > 0 ? "long" : "short";
@@ -298,11 +418,8 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
       pos = `<div class="tp-pos">position closed by this order</div>`;
     }
     const link = b.who ? ` <a href="https://hypurrscan.io/address/${b.who}" target="_blank" rel="noopener">${b.who.slice(0, 6)}…</a>` : "";
-    const day = new Date(b.t).toISOString().slice(0, 10);
-    const sep = day !== lastDay && lastDay ? `<div class="tp-day">${day}</div>` : "";
-    lastDay = day;
-    return sep + `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
+    return `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
       `<span class="tp-x" title="${b.spot ? "spot" : "futures"}">${CODE[b.src]} <i class="mk ${b.spot ? "s" : "f"}">${b.spot ? "S" : "F"}</i></span><b class="${b.buy ? "up" : "down"}">${b.buy ? "BUY" : "SELL"}</b>` +
       `<span class="tp-q">${fmtQ(b.q)}</span><span class="tp-u">${fmtUsd(b.usd)}</span>${link}${pos}</div>`;
-  }).join("");
+  }
 }
