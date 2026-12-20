@@ -352,9 +352,16 @@ export class Walls {
 }
 
 // ------------------------------------------------------------------ drawing on the price pane
+/** What the drawing needs: the Walls of this window, or a copy sent to the main chart. */
+export interface WallsData {
+  on: string[]; showEnded: boolean;
+  live: { values(): Iterable<Wall> }; ended: Wall[]; absorbs: Absorb[];
+  shown(w: Wall): boolean;
+}
+
 export class WallsPrimitive implements ISeriesPrimitive<Time> {
   private view: WallsView;
-  constructor(public walls: Walls, public chart: IChartApi, public series: ISeriesApi<SeriesType, Time>,
+  constructor(public walls: WallsData, public chart: IChartApi, public series: ISeriesApi<SeriesType, Time>,
     public timeOf: (ms: number) => Time, public msOf: (t: number) => number) { this.view = new WallsView(this); }
   paneViews() { return [this.view]; }
   updateAllViews() { /* drawn from the live state each frame */ }
