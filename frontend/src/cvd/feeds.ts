@@ -19,12 +19,23 @@ export interface Source {
   klines?: "futures" | "spot";
   /** exchange symbol for a base coin, or null when this exchange has no such market */
   market(base: string): string | null;
+  /** this market's size in the window's unit (the Binance futures contract): 1000PEPE on Binance = 1, PEPE spot = 1/1000 */
+  mult?(base: string): number;
   open(market: string, base: string, onTrades: (t: Trade[]) => void, onState: (s: State, note?: string) => void): () => void;
 }
 
 /** LIT on Binance futures is Lighter; elsewhere the same ticker can be another coin, so it is shown only where it is surely Lighter. */
-const ONLY_HERE: Record<string, string[]> = { LIT: ["bnf", "hl"] };
+const ONLY_HERE: Record<string, string[]> = { LIT: ["bnf", "hl", "oi-bnf", "oi-hl"] };
 const allowed = (id: string, base: string) => !ONLY_HERE[base] || ONLY_HERE[base].includes(id);
+
+/** "1000PEPE" -> PEPE in lots of 1000: Binance (and Bybit) futures trade some cheap coins that way, Hyperliquid as kPEPE. */
+export function unit(base: string): { coin: string; k: number } {
+  const m = /^1000(.+)$/.exec(base);
+  return m ? { coin: m[1], k: 1000 } : { coin: base, k: 1 };
+}
+const coinOf = (b: string) => unit(b).coin;
+const perCoin = (b: string) => 1 / unit(b).k;            // a market quoted in single coins
+const hlName = (b: string) => (unit(b).k === 1000 ? "k" : "") + unit(b).coin;
 
 interface WsSpec<T extends { t: number } = Trade> {
   url: string;
@@ -110,7 +121,7 @@ const okx = (swap: boolean) => (market: string, base: string, on: (t: Trade[]) =
   let mult = 1, stop: (() => void) | null = null, dead = false;
   (async () => {
     if (swap) {
-      const v = await okxContract(market, base);
+      const v = await okxContract(market, unit(base).coin);
       if (!v) { st("absent", v === null ? "contract size unknown" : undefined); return; }
       mult = v;
     }
@@ -137,18 +148,18 @@ export const SOURCES: Source[] = [
   },
   {
     id: "bns", name: "Binance spot", kind: "spot", klines: "spot",
-    market: (b) => allowed("bns", b) ? `${b}USDT` : null,
+    market: (b) => allowed("bns", b) ? `${coinOf(b)}USDT` : null, mult: perCoin,
     open: (m, _b, on, st) => stream({
       url: `${SPOT_WS}/${m.toLowerCase()}@aggTrade`, parse: binanceParse,
       check: async () => (await fetch(`${SPOT_REST}/api/v3/exchangeInfo?symbol=${m}`)).ok,
     }, on, st),
   },
   { id: "byf", name: "Bybit futures", kind: "perp", market: (b) => allowed("byf", b) ? `${b}USDT` : null, open: bybit("linear") },
-  { id: "bys", name: "Bybit spot", kind: "spot", market: (b) => allowed("bys", b) ? `${b}USDT` : null, open: bybit("spot") },
-  { id: "okf", name: "OKX futures", kind: "perp", market: (b) => allowed("okf", b) ? `${b}-USDT-SWAP` : null, open: okx(true) },
-  { id: "oks", name: "OKX spot", kind: "spot", market: (b) => allowed("oks", b) ? `${b}-USDT` : null, open: okx(false) },
+  { id: "bys", name: "Bybit spot", kind: "spot", market: (b) => allowed("bys", b) ? `${coinOf(b)}USDT` : null, mult: perCoin, open: bybit("spot") },
+  { id: "okf", name: "OKX futures", kind: "perp", market: (b) => allowed("okf", b) ? `${coinOf(b)}-USDT-SWAP` : null, mult: perCoin, open: okx(true) },
+  { id: "oks", name: "OKX spot", kind: "spot", market: (b) => allowed("oks", b) ? `${coinOf(b)}-USDT` : null, mult: perCoin, open: okx(false) },
   {
-    id: "cb", name: "Coinbase spot", kind: "spot", market: (b) => allowed("cb", b) ? `${b}-USD` : null,
+    id: "cb", name: "Coinbase spot", kind: "spot", market: (b) => allowed("cb", b) ? `${coinOf(b)}-USD` : null, mult: perCoin,
     open: (m, _b, on, st) => stream({
       url: "wss://ws-feed.exchange.coinbase.com",
       hello: JSON.stringify({ type: "subscribe", product_ids: [m], channels: ["matches"] }),
@@ -161,7 +172,7 @@ export const SOURCES: Source[] = [
     }, on, st),
   },
   {
-    id: "hl", name: "Hyperliquid", kind: "perp", market: (b) => allowed("hl", b) ? b : null,
+    id: "hl", name: "Hyperliquid", kind: "perp", market: (b) => allowed("hl", b) ? hlName(b) : null,
     open: (m, _b, on, st) => stream({
       url: "wss://api.hyperliquid.xyz/ws",
       hello: JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: m } }),
@@ -201,6 +212,7 @@ export interface OiPoint { t: number; v: number }
 export interface OiSource {
   id: string; name: string;
   market(base: string): string | null;
+  mult?(base: string): number;
   open(market: string, base: string, on: (p: OiPoint[]) => void, st: (s: State, note?: string) => void): () => void;
   /** past values, Binance only: 5-minute points of the last ~40 hours */
   history?(market: string): Promise<OiPoint[]>;
@@ -236,7 +248,7 @@ export const OI_SOURCES: OiSource[] = [
     },
   },
   {
-    id: "oi-byf", name: "OI Bybit", market: (b) => allowed("byf", b) ? `${b}USDT` : null,
+    id: "oi-byf", name: "OI Bybit", market: (b) => allowed("oi-byf", b) ? `${b}USDT` : null,
     open: (m, _b, on, st) => stream<OiPoint>({
       url: "wss://stream.bybit.com/v5/public/linear",
       hello: JSON.stringify({ op: "subscribe", args: [`tickers.${m}`] }),
@@ -249,7 +261,7 @@ export const OI_SOURCES: OiSource[] = [
     }, on, st),
   },
   {
-    id: "oi-okf", name: "OI OKX", market: (b) => allowed("okf", b) ? `${b}-USDT-SWAP` : null,
+    id: "oi-okf", name: "OI OKX", market: (b) => allowed("oi-okf", b) ? `${coinOf(b)}-USDT-SWAP` : null, mult: perCoin,
     open: (m, _b, on, st) => stream<OiPoint>({
       url: "wss://ws.okx.com:8443/ws/v5/public",
       hello: JSON.stringify({ op: "subscribe", args: [{ channel: "open-interest", instId: m }] }),
@@ -262,7 +274,7 @@ export const OI_SOURCES: OiSource[] = [
     }, on, st),
   },
   {
-    id: "oi-hl", name: "OI Hyperliquid", market: (b) => allowed("hl", b) ? b : null,
+    id: "oi-hl", name: "OI Hyperliquid", market: (b) => allowed("oi-hl", b) ? hlName(b) : null,
     open: (m, _b, on, st) => stream<OiPoint>({
       url: "wss://api.hyperliquid.xyz/ws",
       hello: JSON.stringify({ method: "subscribe", subscription: { type: "activeAssetCtx", coin: m } }),
