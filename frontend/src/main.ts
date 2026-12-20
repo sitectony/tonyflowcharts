@@ -2273,3 +2273,15 @@ async function init() {
 }
 
 init();
+
+// ------------------------------------------------------------------ CVD by exchange (TonyFlowCharts)
+// A separate window (cvd.html) with the cumulative delta of other exchanges; it follows the symbol chosen here.
+{
+  let bc: BroadcastChannel | null = null;
+  try { bc = new BroadcastChannel("tonyflowcharts"); } catch { /* old browser: the window keeps its own symbol */ }
+  const symEl = document.getElementById("symbol") as HTMLSelectElement;
+  symEl.addEventListener("change", () => bc?.postMessage({ symbol: symEl.value }));
+  document.getElementById("cvd-open")?.addEventListener("click", () => {
+    window.open(`./cvd.html?s=${encodeURIComponent(symEl.value)}`, "tfc-cvd", "width=1100,height=900");
+  });
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="./tf-mark.svg" />
+    <meta name="theme-color" content="#141414" />
+    <title>CVD by exchange · TonyFlowCharts</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700&display=swap" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">TonyFlow<span>Charts</span> · CVD</div>
+      <label class="field">Symbol <select id="symbol" title="Symbol"></select></label>
+      <label class="field" title="Follow the symbol chosen in the main window"><input id="follow" type="checkbox" checked /> follow chart</label>
+      <div class="group" id="tfs"></div>
+      <label class="field">Reset
+        <select id="reset" title="Where the cumulative delta starts from zero">
+          <option value="day">daily (00:00 UTC)</option>
+          <option value="none">never</option>
+        </select>
+      </label>
+      <div class="wrap">
+        <button id="ex-btn" class="btn">Exchanges &#9662;</button>
+        <div id="ex-pop" class="popover hidden">
+          <div id="ex-list"></div>
+          <div class="note">Binance comes with about two days of history. The other exchanges count from the moment this
+            window is open (kept for 3 days in this browser). Sizes are in the coin, so the panes compare directly.</div>
+        </div>
+      </div>
+    </header>
+    <div id="chart"><div class="pane-legend price-legend" id="price-legend">Price · Binance futures</div></div>
+    <script type="module" src="/src/cvd/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+:root { --bg: #141414; --panel: #1b1b1b; --line: #2a2a2a; --text: #d7dbe0; --muted: #8b949e; --up: #66e466; --down: #b996d9; --accent: #a07bc1; --gold: #d9a441; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 Onest, Inter, system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.brand { font-weight: 700; margin-right: 6px; white-space: nowrap; }
+.brand span { color: var(--up); }
+.btn, select { font: inherit; color: var(--text); background: #232323; border: 1px solid #333; border-radius: 6px; padding: 4px 9px; min-height: 30px; cursor: pointer; }
+.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:focus-visible, select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.group { display: flex; gap: 3px; }
+.field { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.wrap { position: relative; }
+.popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 250px; box-shadow: 0 8px 24px #0008; }
+.popover .note { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 280px; }
+.hidden { display: none !important; }
+.ex-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+.ex-row input { width: 16px; height: 16px; accent-color: var(--up); }
+.muted { color: var(--muted); }
+#chart { position: relative; flex: 1; min-height: 0; }
+.pane-legend { position: absolute; left: 6px; z-index: 3; pointer-events: none; background: rgba(20, 20, 20, .82); padding: 1px 7px; border-radius: 4px; font-size: 12px; white-space: nowrap; }
+.pane-legend .pn { font-weight: 600; }
+.up { color: var(--up); } .down { color: var(--down); }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: #555; vertical-align: 1px; }
+.dot.on { background: var(--up); } .dot.wait { background: var(--gold); } .dot.off { background: #444; }
+.price-legend { top: 4px; }
+@media (max-width: 600px) { .brand { display: none; } }
