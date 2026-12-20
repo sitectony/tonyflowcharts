@@ -7,7 +7,11 @@ const env = (import.meta as any).env ?? {};
 export const SPOT_REST: string = env.VITE_BINANCE_SPOT_REST || "https://api.binance.com";
 const SPOT_WS: string = env.VITE_BINANCE_SPOT_WS || "wss://stream.binance.com:9443/ws";
 
-export interface Trade { t: number; q: number; buy: boolean; p: number; who?: string /* taker's address (Hyperliquid) */ }
+export interface Trade {
+  t: number; q: number; buy: boolean; p: number;
+  who?: string;  // taker's address (Hyperliquid)
+  oid?: string;  // taker's order id where the exchange gives it (Coinbase): its fills are one order, exactly
+}
 export type State = "connecting" | "live" | "absent" | "down";
 export type Kind = "perp" | "spot";
 
@@ -167,7 +171,7 @@ export const SOURCES: Source[] = [
         if (x.type === "error") return "absent";
         if (x.type !== "match") return null;
         // Coinbase gives the maker's side: a resting sell filled means the taker bought
-        return [{ t: Date.parse(x.time), q: num(x.size), buy: x.side === "sell", p: num(x.price) }];
+        return [{ t: Date.parse(x.time), q: num(x.size), buy: x.side === "sell", p: num(x.price), oid: x.taker_order_id }];
       },
     }, on, st),
   },

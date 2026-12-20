@@ -1,7 +1,7 @@
 // Big orders on every exchange of the CVD window.
 //
 // One order = all fills of one side on one exchange within 30 ms (a market order that sweeps the book arrives
-// as several prints). Every order of $100K and more is kept, and so is every order in the top 1% of its own
+// as several prints); on Coinbase, exactly the fills of one taker order (it gives the order id). Every order of $100K and more is kept, and so is every order in the top 1% of its own
 // exchange (10 BTC is huge on Coinbase spot and ordinary on Binance futures). What is shown is a filter over the
 // kept orders, so changing it acts at once, on the whole history:
 //   - by size in dollars: from $100K, $250K, $500K, $1M, $5M
@@ -39,7 +39,7 @@ export interface Big {
   wrel: number;  // 0..3: the same for the whale levels
   who?: string; pos?: HlPosition | null;
 }
-interface Group { buy: boolean; t0: number; q: number; usd: number; who?: string }
+interface Group { buy: boolean; t0: number; q: number; usd: number; who?: string; oid?: string }
 
 export const CODE: Record<string, string> = { bnf: "BN", bns: "BN", byf: "BY", bys: "BY", okf: "OKX", oks: "OKX", cb: "CB", hl: "HL" };
 /** "BN F" (futures) / "BN S" (spot): which exchange and which market */
@@ -147,9 +147,11 @@ export class BigTrades {
       const usd = t.q * t.p;
       if (!(usd > 0)) continue;
       const g = v.pending;
-      if (g && g.buy === t.buy && t.t - g.t0 <= 30) { g.q += t.q; g.usd += usd; g.who ??= t.who; continue; }
+      // one order: the same taker order id where the exchange gives it, else the same side within 30 ms
+      const same = g && g.buy === t.buy && (t.oid && g.oid ? t.oid === g.oid : t.t - g.t0 <= 30);
+      if (g && same) { g.q += t.q; g.usd += usd; g.who ??= t.who; continue; }
       if (g) this.close(v);
-      v.pending = { buy: t.buy, t0: t.t, q: t.q, usd, who: t.who };
+      v.pending = { buy: t.buy, t0: t.t, q: t.q, usd, who: t.who, oid: t.oid };
     }
   }
 
