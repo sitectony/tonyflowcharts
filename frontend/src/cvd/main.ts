@@ -1,0 +1,333 @@
+// CVD by exchange: a separate window next to the main chart.
+// Price (Binance futures) on top, then one pane of cumulative delta per exchange, plus "all spot" and "all futures".
+
+import {
+  CandlestickSeries, ColorType, CrosshairMode, createChart,
+  type CandlestickData, type ISeriesApi, type Time, type UTCTimestamp,
+} from "lightweight-charts";
+import { SOURCES, minuteKlines, type Kind, type Source, type State, type Trade } from "./feeds";
+import { loadTimeZone, offsetAt, setTimeZone } from "../tz";
+import { WEB } from "../mode";
+import { WEB_SYMBOLS } from "../web/service";
+import "./cvd.css";
+
+const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
+const MIN = 60_000, DAY = 86_400_000;
+const KEEP_MS = 3 * DAY;
+const TFS: [string, number][] = [["1m", 1], ["5m", 5], ["15m", 15], ["1h", 60]];
+
+/** One minute of trades: buy and sell volume, and the lowest / highest running delta inside the minute. */
+interface Min { b: number; s: number; lo: number; hi: number }
+type Minutes = Map<number, Min>;
+
+interface Pane {
+  id: string; name: string; kind: Kind | "sum";
+  src?: Source;
+  state: State | "sum";
+  note?: string;
+  minutes: Minutes;
+  cutoff: number;           // trades before this time are already in the klines history
+  series?: ISeriesApi<"Candlestick">;
+  label?: HTMLDivElement;
+  stop?: () => void;
+  shown: number;            // bars last given to the chart
+  lastBars?: CandlestickData<UTCTimestamp>[];
+}
+
+const $ = (id: string) => document.getElementById(id)!;
+const store = {
+  get<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d; } catch { return d; } },
+  set(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or blocked */ } },
+};
+
+setTimeZone(loadTimeZone());
+const params = new URLSearchParams(location.search);
+const symbols = WEB ? WEB_SYMBOLS : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT"];
+let symbol = (params.get("s") || store.get("tfc-cvd-symbol", "BTCUSDT")).toUpperCase();
+if (!symbols.includes(symbol)) symbol = "BTCUSDT";
+let tf = store.get("tfc-cvd-tf", 5);
+let reset: "day" | "none" = store.get("tfc-cvd-reset", "day");
+const DEFAULT_ON = ["bnf", "bns", "byf", "cb", "hl", "spot", "perp"];
+let on: string[] = store.get("tfc-cvd-on", DEFAULT_ON);
+
+// price candles: minute OHLC from Binance futures
+const price = new Map<number, [number, number, number, number]>();
+
+const chart = createChart($("chart"), {
+  autoSize: true,
+  layout: {
+    background: { type: ColorType.Solid, color: "#141414" }, textColor: C.text,
+    fontFamily: "Inter, Segoe UI, system-ui, sans-serif", fontSize: 11, attributionLogo: true,
+    panes: { separatorColor: "#2a2a2a", separatorHoverColor: "#2f81f733", enableResize: true },
+  },
+  grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
+  crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#3a4554", labelBackgroundColor: "#262626" }, horzLine: { color: "#3a4554", labelBackgroundColor: "#262626" } },
+  rightPriceScale: { borderColor: C.border, minimumWidth: 72 },
+  timeScale: { borderColor: C.border, timeVisible: true, secondsVisible: false, rightOffset: 4 },
+  // times are already moved to the chosen zone's clock (as in the main window)
+  localization: { timeFormatter: (t: Time) => new Date(Number(t) * 1000).toISOString().slice(0, 16).replace("T", " ") },
+});
+const candleStyle = { upColor: C.up, downColor: C.down, borderUpColor: C.up, borderDownColor: C.down, wickUpColor: C.up, wickDownColor: C.down };
+const priceSeries = chart.addSeries(CandlestickSeries, { ...candleStyle, priceLineVisible: true }, 0);
+const fmtK = (v: number) => {
+  const a = Math.abs(v);
+  const s = a >= 1e6 ? (a / 1e6).toFixed(2) + "M" : a >= 1e4 ? (a / 1e3).toFixed(1) + "K" : a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(1) : a.toFixed(3);
+  return (v < 0 ? "−" : "") + s;
+};
+
+let panes: Pane[] = [];
+const host = $("chart");
+const base = () => symbol.replace(/USDT$/, "");
+const toChart = (ms: number) => (ms / 1000 + offsetAt(ms / 1000)) as UTCTimestamp;
+
+function add(p: Pane, trades: Trade[]) {
+  for (const t of trades) {
+    if (!(t.q > 0) || t.t < p.cutoff) continue;
+    const m = Math.floor(t.t / MIN) * MIN;
+    let x = p.minutes.get(m);
+    if (!x) { x = { b: 0, s: 0, lo: 0, hi: 0 }; p.minutes.set(m, x); }
+    if (t.buy) x.b += t.q; else x.s += t.q;
+    const d = x.b - x.s;
+    if (d < x.lo) x.lo = d;
+    if (d > x.hi) x.hi = d;
+    if (p.id === "bnf") {
+      const c = price.get(m);
+      if (!c) price.set(m, [t.p, t.p, t.p, t.p]);
+      else { c[1] = Math.max(c[1], t.p); c[2] = Math.min(c[2], t.p); c[3] = t.p; }
+    }
+  }
+}
+
+const saveKey = (id: string) => `tfc-cvd-${symbol}-${id}`;
+function load(p: Pane) {
+  const rows: number[][] = store.get(saveKey(p.id), []);
+  const old = Date.now() - KEEP_MS;
+  for (const [m, b, s, lo, hi] of rows) if (m >= old) p.minutes.set(m, { b, s, lo, hi });
+}
+function save() {
+  const old = Date.now() - KEEP_MS;
+  for (const p of panes) {
+    if (!p.src || p.src.klines) continue; // Binance comes back from its klines
+    const rows: number[][] = [];
+    for (const [m, x] of p.minutes) if (m >= old) rows.push([m, +x.b.toFixed(6), +x.s.toFixed(6), +x.lo.toFixed(6), +x.hi.toFixed(6)]);
+    store.set(saveKey(p.id), rows);
+  }
+}
+
+/** Binance history from 1-minute klines (taker buy volume gives the delta). Live trades count only from the moment
+ *  the klines were taken, so nothing is counted twice. */
+async function history(p: Pane, sym: string) {
+  const kind = p.src!.klines!;
+  let cutoff = 0;
+  try {
+    const rows = await minuteKlines(kind, p.src!.market(base())!);
+    if (sym !== symbol) return;
+    cutoff = Date.now();
+    for (const [m, o, h, l, c, v, tb] of rows) {
+      const d = 2 * tb - v;
+      p.minutes.set(m, { b: tb, s: v - tb, lo: Math.min(0, d), hi: Math.max(0, d) });
+      if (kind === "futures") price.set(m, [o, h, l, c]);
+    }
+  } catch { /* history is a bonus: live still works */ }
+  p.cutoff = cutoff;
+}
+
+function build() {
+  for (const p of panes) { p.stop?.(); p.label?.remove(); if (p.series) chart.removeSeries(p.series); }
+  price.clear();
+  panes = [];
+  const b = base();
+  for (const src of SOURCES) {
+    const market = src.market(b);
+    panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), cutoff: 0, shown: 0,
+      note: market ? undefined : "not listed" });
+  }
+  panes.push({ id: "spot", name: "All spot", kind: "sum", state: "sum", minutes: new Map(), cutoff: 0, shown: 0 });
+  panes.push({ id: "perp", name: "All futures", kind: "sum", state: "sum", minutes: new Map(), cutoff: 0, shown: 0 });
+  for (const p of panes) {
+    if (!p.src) continue;
+    load(p);
+    const market = p.src.market(b);
+    if (!market) continue;
+    // live first, so no trade between the klines and the stream is lost (older ones are dropped by the cutoff)
+    if (p.src.klines) p.cutoff = Number.MAX_SAFE_INTEGER;
+    p.stop = p.src.open(market, b, (t) => add(p, t), (s, note) => { p.state = s; p.note = note; legend(); });
+    if (p.src.klines) history(p, symbol).then(() => draw(true));
+  }
+  layout();
+  draw(true);
+}
+
+/** Which panes are on screen, in order, each with its own series. */
+function layout() {
+  for (const p of panes) { if (p.series) { chart.removeSeries(p.series); p.series = undefined; } p.label?.remove(); p.label = undefined; }
+  let k = 1;
+  for (const p of panes) {
+    if (!on.includes(p.id)) continue;
+    p.series = chart.addSeries(CandlestickSeries, {
+      ...candleStyle, priceLineVisible: false, lastValueVisible: true,
+      priceFormat: { type: "custom", formatter: fmtK, minMove: 0.0001 },
+    }, k++);
+    p.shown = 0;
+    const el = document.createElement("div");
+    el.className = "pane-legend";
+    host.appendChild(el);
+    p.label = el;
+  }
+  const ps = chart.panes();
+  ps[0]?.setStretchFactor(2.2);
+  for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1);
+  requestAnimationFrame(placeLabels);
+  renderMenu();
+}
+
+function placeLabels() {
+  const ps = chart.panes();
+  const top0 = host.getBoundingClientRect().top;
+  let k = 1;
+  for (const p of panes) {
+    if (!p.series || !p.label) continue;
+    const el = ps[k++]?.getHTMLElement();
+    if (el) p.label.style.top = `${el.getBoundingClientRect().top - top0 + 4}px`;
+  }
+}
+
+function sums() {
+  for (const kind of ["spot", "perp"] as const) {
+    const sum = panes.find((p) => p.id === kind)!;
+    sum.minutes = new Map();
+    for (const p of panes) {
+      if (p.kind !== kind || p.state === "absent") continue;
+      for (const [m, x] of p.minutes) {
+        const y = sum.minutes.get(m);
+        if (!y) sum.minutes.set(m, { ...x });
+        else { y.lo = Math.min(y.lo, (y.b - y.s) + x.lo); y.hi = Math.max(y.hi, (y.b - y.s) + x.hi); y.b += x.b; y.s += x.s; }
+      }
+    }
+  }
+}
+
+/** Minutes -> CVD candles of the timeframe (reset at 00:00 UTC if chosen). */
+function bars(mins: Minutes): CandlestickData<UTCTimestamp>[] {
+  const keys = [...mins.keys()].sort((a, b) => a - b);
+  const out: CandlestickData<UTCTimestamp>[] = [];
+  const step = tf * MIN;
+  let cum = 0, day = -1, cur = -1, o = 0, r = 0, lo = 0, hi = 0;
+  const flush = () => { if (cur >= 0) out.push({ time: toChart(cur), open: o, high: o + hi, low: o + lo, close: o + r }); };
+  for (const m of keys) {
+    const x = mins.get(m)!;
+    const bucket = Math.floor(m / step) * step;
+    if (bucket !== cur) {
+      flush();
+      cum = cur >= 0 ? o + r : cum;
+      const d = Math.floor(bucket / DAY);
+      if (reset === "day" && d !== day) cum = 0;
+      day = d; cur = bucket; o = cum; r = 0; lo = 0; hi = 0;
+    }
+    lo = Math.min(lo, r + x.lo); hi = Math.max(hi, r + x.hi);
+    r += x.b - x.s;
+  }
+  flush();
+  return out;
+}
+
+function priceBars(): CandlestickData<UTCTimestamp>[] {
+  const keys = [...price.keys()].sort((a, b) => a - b);
+  const out: CandlestickData<UTCTimestamp>[] = [];
+  const step = tf * MIN;
+  for (const m of keys) {
+    const [o, h, l, c] = price.get(m)!;
+    const t = toChart(Math.floor(m / step) * step);
+    const last = out[out.length - 1];
+    if (last && last.time === t) { last.high = Math.max(last.high, h); last.low = Math.min(last.low, l); last.close = c; }
+    else out.push({ time: t, open: o, high: h, low: l, close: c });
+  }
+  return out;
+}
+
+let priceShown = 0;
+function draw(full = false) {
+  sums();
+  const pb = priceBars();
+  if (full || pb.length !== priceShown) { priceSeries.setData(pb); priceShown = pb.length; }
+  else if (pb.length) priceSeries.update(pb[pb.length - 1]);
+  for (const p of panes) {
+    if (!p.series) continue;
+    const b = bars(p.minutes);
+    if (full || b.length !== p.shown) { p.series.setData(b); p.shown = b.length; }
+    else if (b.length) p.series.update(b[b.length - 1]);
+    p.lastBars = b;
+  }
+  legend();
+}
+
+const STATE_TEXT: Record<string, string> = { connecting: "connecting…", live: "live", absent: "not listed", down: "reconnecting…", sum: "" };
+function legend() {
+  for (const p of panes) {
+    if (!p.label) continue;
+    const b = p.lastBars;
+    const last = b?.[b.length - 1];
+    const st = p.state === "sum" ? sumNote(p) : (p.note && p.state === "absent" ? p.note : STATE_TEXT[p.state]);
+    const dot = p.state === "live" ? "on" : p.state === "absent" ? "off" : p.state === "sum" ? "" : "wait";
+    const val = last ? `<b class="${last.close >= 0 ? "up" : "down"}">${fmtK(last.close)}</b> · bar <span class="${last.close - last.open >= 0 ? "up" : "down"}">${fmtK(last.close - last.open)}</span>` : "";
+    p.label.innerHTML = `<span class="dot ${dot}"></span><span class="pn">${p.name}</span> <span class="muted">${st}</span> ${val}`;
+  }
+}
+function sumNote(p: Pane) {
+  const n = panes.filter((x) => x.kind === (p.id === "spot" ? "spot" : "perp") && x.state === "live").length;
+  return `${n} exchange${n === 1 ? "" : "s"} live`;
+}
+
+// ------------------------------------------------------------------ controls
+function renderMenu() {
+  $("ex-list").innerHTML = panes.map((p) =>
+    `<label class="ex-row"><input type="checkbox" data-id="${p.id}" ${on.includes(p.id) ? "checked" : ""} ${p.state === "absent" ? "disabled" : ""}>` +
+    `<span>${p.name}</span>${p.state === "absent" ? `<span class="muted"> · ${p.note ?? "not listed"}</span>` : ""}</label>`).join("");
+}
+$("ex-list").addEventListener("change", (e) => {
+  const t = e.target as HTMLInputElement;
+  const id = t.dataset.id!;
+  on = t.checked ? [...on, id] : on.filter((x) => x !== id);
+  store.set("tfc-cvd-on", on);
+  layout(); draw(true);
+});
+$("ex-btn").onclick = (e) => { e.stopPropagation(); $("ex-pop").classList.toggle("hidden"); };
+document.addEventListener("click", (e) => { if (!(e.target as HTMLElement).closest("#ex-pop")) $("ex-pop").classList.add("hidden"); });
+
+const symSel = $("symbol") as HTMLSelectElement;
+symSel.innerHTML = symbols.map((s) => `<option value="${s}">${s.replace("USDT", "")}</option>`).join("");
+symSel.value = symbol;
+function setSymbol(s: string) {
+  if (s === symbol || !symbols.includes(s)) return;
+  save();
+  symbol = s; symSel.value = s;
+  store.set("tfc-cvd-symbol", s);
+  document.title = `CVD ${base()} · TonyFlowCharts`;
+  build();
+}
+symSel.onchange = () => setSymbol(symSel.value);
+
+$("tfs").innerHTML = TFS.map(([n, m]) => `<button class="btn ${m === tf ? "active" : ""}" data-m="${m}">${n}</button>`).join("");
+$("tfs").addEventListener("click", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (!b) return;
+  tf = Number(b.dataset.m); store.set("tfc-cvd-tf", tf);
+  $("tfs").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+  draw(true);
+});
+const resetSel = $("reset") as HTMLSelectElement;
+resetSel.value = reset;
+resetSel.onchange = () => { reset = resetSel.value as "day" | "none"; store.set("tfc-cvd-reset", reset); draw(true); };
+
+// the main window tells us when its symbol changes
+try {
+  const bc = new BroadcastChannel("tonyflowcharts");
+  bc.onmessage = (e) => { if (e.data?.symbol && $("follow") && ($("follow") as HTMLInputElement).checked) setSymbol(String(e.data.symbol)); };
+} catch { /* old browser: no sync */ }
+
+new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
+document.title = `CVD ${base()} · TonyFlowCharts`;
+build();
+setInterval(() => draw(false), 1000);
+setInterval(save, 30_000);
+addEventListener("pagehide", save);

@@ -644,6 +644,10 @@ def health():
 if (WEB_DIR / "index.html").exists():
     app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
 
+    @app.get("/cvd.html")
+    def cvd_page():
+        return FileResponse(WEB_DIR / "cvd.html", headers={"Cache-Control": "no-cache"})
+
     @app.get("/")
     def index():
         return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-cache"})
