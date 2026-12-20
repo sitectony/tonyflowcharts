@@ -5,7 +5,7 @@ import {
   CandlestickSeries, ColorType, CrosshairMode, createChart,
   type CandlestickData, type ISeriesApi, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import { SOURCES, minuteKlines, type Kind, type Source, type State, type Trade } from "./feeds";
+import { OI_SOURCES, SOURCES, minuteKlines, type Kind, type OiPoint, type OiSource, type Source, type State, type Trade } from "./feeds";
 import { loadTimeZone, offsetAt, setTimeZone } from "../tz";
 import { WEB } from "../mode";
 import { WEB_SYMBOLS } from "../web/service";
@@ -20,8 +20,13 @@ const TFS: [string, number][] = [["1m", 1], ["5m", 5], ["15m", 15], ["1h", 60]];
 interface Min { b: number; s: number; lo: number; hi: number }
 type Minutes = Map<number, Min>;
 
+/** One minute of open interest: open, high, low, close (coins). */
+type OiMin = [number, number, number, number];
+
 interface Pane {
-  id: string; name: string; kind: Kind | "sum";
+  id: string; name: string; kind: Kind | "sum" | "oi" | "oisum";
+  oi?: OiSource;
+  oiMin: Map<number, OiMin>;
   src?: Source;
   state: State | "sum";
   note?: string;
@@ -47,8 +52,12 @@ let symbol = (params.get("s") || store.get("tfc-cvd-symbol", "BTCUSDT")).toUpper
 if (!symbols.includes(symbol)) symbol = "BTCUSDT";
 let tf = store.get("tfc-cvd-tf", 5);
 let reset: "day" | "none" = store.get("tfc-cvd-reset", "day");
-const DEFAULT_ON = ["bnf", "bns", "byf", "cb", "hl", "spot", "perp"];
+const DEFAULT_ON = ["bnf", "bns", "byf", "cb", "hl", "spot", "perp", "oi-all"];
 let on: string[] = store.get("tfc-cvd-on", DEFAULT_ON);
+if (!store.get("tfc-cvd-oi-added", false)) { // open interest came later: show its total once to those who already use the window
+  if (!on.includes("oi-all")) on.push("oi-all");
+  store.set("tfc-cvd-oi-added", true); store.set("tfc-cvd-on", on);
+}
 
 // price candles: minute OHLC from Binance futures
 const price = new Map<number, [number, number, number, number]>();
@@ -74,6 +83,9 @@ const fmtK = (v: number) => {
   const s = a >= 1e6 ? (a / 1e6).toFixed(2) + "M" : a >= 1e4 ? (a / 1e3).toFixed(1) + "K" : a >= 100 ? a.toFixed(0) : a >= 1 ? a.toFixed(1) : a.toFixed(3);
   return (v < 0 ? "−" : "") + s;
 };
+
+/** Open interest moves by a few coins out of tens of thousands: the scale shows whole numbers, grouped. */
+const fmtOi = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v) : +v.toFixed(2)).toLocaleString("en-US").replace(/,/g, " ");
 
 let panes: Pane[] = [];
 const host = $("chart");
@@ -102,15 +114,30 @@ const saveKey = (id: string) => `tfc-cvd-${symbol}-${id}`;
 function load(p: Pane) {
   const rows: number[][] = store.get(saveKey(p.id), []);
   const old = Date.now() - KEEP_MS;
+  if (p.oi) { for (const [m, o, h, l, c] of rows) if (m >= old) p.oiMin.set(m, [o, h, l, c]); return; }
   for (const [m, b, s, lo, hi] of rows) if (m >= old) p.minutes.set(m, { b, s, lo, hi });
 }
 function save() {
   const old = Date.now() - KEEP_MS;
+  const r6 = (x: number) => +x.toFixed(6);
   for (const p of panes) {
-    if (!p.src || p.src.klines) continue; // Binance comes back from its klines
     const rows: number[][] = [];
-    for (const [m, x] of p.minutes) if (m >= old) rows.push([m, +x.b.toFixed(6), +x.s.toFixed(6), +x.lo.toFixed(6), +x.hi.toFixed(6)]);
+    if (p.oi) {
+      for (const [m, x] of p.oiMin) if (m >= old) rows.push([m, ...x.map(r6)]);
+    } else {
+      if (!p.src || p.src.klines) continue; // Binance comes back from its klines
+      for (const [m, x] of p.minutes) if (m >= old) rows.push([m, r6(x.b), r6(x.s), r6(x.lo), r6(x.hi)]);
+    }
     store.set(saveKey(p.id), rows);
+  }
+}
+
+function addOi(p: Pane, pts: OiPoint[]) {
+  for (const { t, v } of pts) {
+    const m = Math.floor(t / MIN) * MIN;
+    const x = p.oiMin.get(m);
+    if (!x) p.oiMin.set(m, [v, v, v, v]);
+    else { x[1] = Math.max(x[1], v); x[2] = Math.min(x[2], v); x[3] = v; }
   }
 }
 
@@ -139,12 +166,34 @@ function build() {
   const b = base();
   for (const src of SOURCES) {
     const market = src.market(b);
-    panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), cutoff: 0, shown: 0,
+    panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0,
       note: market ? undefined : "not listed" });
   }
-  panes.push({ id: "spot", name: "All spot", kind: "sum", state: "sum", minutes: new Map(), cutoff: 0, shown: 0 });
-  panes.push({ id: "perp", name: "All futures", kind: "sum", state: "sum", minutes: new Map(), cutoff: 0, shown: 0 });
+  panes.push({ id: "spot", name: "All spot", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
+  panes.push({ id: "perp", name: "All futures", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
+  for (const oi of OI_SOURCES) {
+    const market = oi.market(b);
+    panes.push({ id: oi.id, name: oi.name, kind: "oi", oi, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0,
+      note: market ? undefined : "not listed" });
+  }
+  panes.push({ id: "oi-all", name: "OI all futures", kind: "oisum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
   for (const p of panes) {
+    if (p.oi) {
+      load(p);
+      const market = p.oi.market(b);
+      if (!market) continue;
+      const oi = p.oi;
+      p.stop = oi.open(market, b, (pts) => addOi(p, pts), (st, note) => { p.state = st; p.note = note; legend(); });
+      if (oi.history) {
+        const sym = symbol;
+        oi.history(market).then((pts) => {
+          if (sym !== symbol) return;
+          for (const { t, v } of pts) { const m = Math.floor(t / MIN) * MIN; if (!p.oiMin.has(m)) p.oiMin.set(m, [v, v, v, v]); }
+          draw(true);
+        }).catch(() => { /* live still works */ });
+      }
+      continue;
+    }
     if (!p.src) continue;
     load(p);
     const market = p.src.market(b);
@@ -166,7 +215,7 @@ function layout() {
     if (!on.includes(p.id)) continue;
     p.series = chart.addSeries(CandlestickSeries, {
       ...candleStyle, priceLineVisible: false, lastValueVisible: true,
-      priceFormat: { type: "custom", formatter: fmtK, minMove: 0.0001 },
+      priceFormat: { type: "custom", formatter: p.kind === "oi" || p.kind === "oisum" ? fmtOi : fmtK, minMove: 0.0001 },
     }, k++);
     p.shown = 0;
     const el = document.createElement("div");
@@ -192,7 +241,22 @@ function placeLabels() {
   }
 }
 
+/** Total open interest: each exchange's last value carried forward, summed from the minute all live ones have one. */
+function oiSum() {
+  const sum = panes.find((p) => p.id === "oi-all")!;
+  sum.oiMin = new Map();
+  const parts = panes.filter((p) => p.kind === "oi" && p.state === "live" && p.oiMin.size);
+  if (!parts.length) return;
+  const keys = [...new Set(parts.flatMap((p) => [...p.oiMin.keys()]))].sort((a, b) => a - b);
+  const last = new Array(parts.length).fill(0);
+  for (const m of keys) {
+    parts.forEach((p, i) => { const x = p.oiMin.get(m); if (x) last[i] = x[3]; });
+    if (last.every((v) => v > 0)) { const v = last.reduce((a, b) => a + b, 0); sum.oiMin.set(m, [v, v, v, v]); }
+  }
+}
+
 function sums() {
+  oiSum();
   for (const kind of ["spot", "perp"] as const) {
     const sum = panes.find((p) => p.id === kind)!;
     sum.minutes = new Map();
@@ -231,6 +295,21 @@ function bars(mins: Minutes): CandlestickData<UTCTimestamp>[] {
   return out;
 }
 
+/** Minutes of open interest -> candles of the timeframe. */
+function oiBars(mins: Map<number, OiMin>): CandlestickData<UTCTimestamp>[] {
+  const keys = [...mins.keys()].sort((a, b) => a - b);
+  const out: CandlestickData<UTCTimestamp>[] = [];
+  const step = tf * MIN;
+  for (const m of keys) {
+    const [o, h, l, c] = mins.get(m)!;
+    const t = toChart(Math.floor(m / step) * step);
+    const last = out[out.length - 1];
+    if (last && last.time === t) { last.high = Math.max(last.high, h); last.low = Math.min(last.low, l); last.close = c; }
+    else out.push({ time: t, open: o, high: h, low: l, close: c });
+  }
+  return out;
+}
+
 function priceBars(): CandlestickData<UTCTimestamp>[] {
   const keys = [...price.keys()].sort((a, b) => a - b);
   const out: CandlestickData<UTCTimestamp>[] = [];
@@ -253,7 +332,7 @@ function draw(full = false) {
   else if (pb.length) priceSeries.update(pb[pb.length - 1]);
   for (const p of panes) {
     if (!p.series) continue;
-    const b = bars(p.minutes);
+    const b = p.kind === "oi" || p.kind === "oisum" ? oiBars(p.oiMin) : bars(p.minutes);
     if (full || b.length !== p.shown) { p.series.setData(b); p.shown = b.length; }
     else if (b.length) p.series.update(b[b.length - 1]);
     p.lastBars = b;
@@ -269,20 +348,31 @@ function legend() {
     const last = b?.[b.length - 1];
     const st = p.state === "sum" ? sumNote(p) : (p.note && p.state === "absent" ? p.note : STATE_TEXT[p.state]);
     const dot = p.state === "live" ? "on" : p.state === "absent" ? "off" : p.state === "sum" ? "" : "wait";
-    const val = last ? `<b class="${last.close >= 0 ? "up" : "down"}">${fmtK(last.close)}</b> · bar <span class="${last.close - last.open >= 0 ? "up" : "down"}">${fmtK(last.close - last.open)}</span>` : "";
+    const isOi = p.kind === "oi" || p.kind === "oisum";
+    let val = "";
+    if (last && isOi) {
+      const ch = last.open ? (last.close / last.open - 1) * 100 : 0;
+      val = `<b>${fmtK(last.close)}</b> · bar <span class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2)}%</span>`;
+    } else if (last) {
+      val = `<b class="${last.close >= 0 ? "up" : "down"}">${fmtK(last.close)}</b> · bar <span class="${last.close - last.open >= 0 ? "up" : "down"}">${fmtK(last.close - last.open)}</span>`;
+    }
     p.label.innerHTML = `<span class="dot ${dot}"></span><span class="pn">${p.name}</span> <span class="muted">${st}</span> ${val}`;
   }
 }
 function sumNote(p: Pane) {
-  const n = panes.filter((x) => x.kind === (p.id === "spot" ? "spot" : "perp") && x.state === "live").length;
+  const kind = p.id === "spot" ? "spot" : p.id === "perp" ? "perp" : "oi";
+  const n = panes.filter((x) => x.kind === kind && x.state === "live").length;
   return `${n} exchange${n === 1 ? "" : "s"} live`;
 }
 
 // ------------------------------------------------------------------ controls
 function renderMenu() {
-  $("ex-list").innerHTML = panes.map((p) =>
+  const row = (p: Pane) =>
     `<label class="ex-row"><input type="checkbox" data-id="${p.id}" ${on.includes(p.id) ? "checked" : ""} ${p.state === "absent" ? "disabled" : ""}>` +
-    `<span>${p.name}</span>${p.state === "absent" ? `<span class="muted"> · ${p.note ?? "not listed"}</span>` : ""}</label>`).join("");
+    `<span>${p.name}</span>${p.state === "absent" ? `<span class="muted"> · ${p.note ?? "not listed"}</span>` : ""}</label>`;
+  const isOi = (p: Pane) => p.kind === "oi" || p.kind === "oisum";
+  $("ex-list").innerHTML = `<div class="ex-head">Cumulative delta</div>` + panes.filter((p) => !isOi(p)).map(row).join("") +
+    `<div class="ex-head">Open interest</div>` + panes.filter(isOi).map(row).join("");
 }
 $("ex-list").addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement;

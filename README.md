@@ -496,6 +496,9 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
 - Binance comes with about two days of history (1-minute klines, taker buy volume). The other exchanges have no public
   history of the taker side, so they count from the moment the window is open; what was counted is kept for 3 days
   in the browser and comes back next time.
+- **Open interest** in the same window (section *Open interest* in *Exchanges*): Binance (with ~40 hours of 5-minute
+  history), Bybit, OKX and Hyperliquid, each in coins, and **OI all futures** (their sum, from the moment all live
+  ones have a value). The legend shows the change over the bar in %.
 - CVD starts from zero at 00:00 UTC, or never (*Reset*).
 - LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
 - An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps

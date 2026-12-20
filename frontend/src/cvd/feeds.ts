@@ -26,16 +26,16 @@ export interface Source {
 const ONLY_HERE: Record<string, string[]> = { LIT: ["bnf", "hl"] };
 const allowed = (id: string, base: string) => !ONLY_HERE[base] || ONLY_HERE[base].includes(id);
 
-interface WsSpec {
+interface WsSpec<T extends { t: number } = Trade> {
   url: string;
   hello?: string;            // subscription message
   ping?: [string, number];   // [message, every ms]
-  parse(msg: any): Trade[] | "absent" | null;
+  parse(msg: any): T[] | "absent" | null;
   check?: () => Promise<boolean>; // false: the market does not exist
 }
 
 /** A websocket that reconnects by itself, with a growing pause. */
-function stream(spec: WsSpec, onTrades: (t: Trade[]) => void, onState: (s: State, note?: string) => void): () => void {
+function stream<T extends { t: number } = Trade>(spec: WsSpec<T>, onTrades: (t: T[]) => void, onState: (s: State, note?: string) => void): () => void {
   let ws: WebSocket | null = null, closed = false, tries = 0, pinger = 0, retry = 0, gotData = false;
   // some exchanges replay recent trades on subscribe: after a reconnect, those already counted are skipped
   let since = 0, last = 0;
@@ -193,3 +193,84 @@ export async function minuteKlines(which: "futures" | "spot", symbol: string, pa
   }
   return out;
 }
+
+
+// ------------------------------------------------------------------ open interest (in coins)
+export interface OiPoint { t: number; v: number }
+export interface OiSource {
+  id: string; name: string;
+  market(base: string): string | null;
+  open(market: string, base: string, on: (p: OiPoint[]) => void, st: (s: State, note?: string) => void): () => void;
+  /** past values, Binance only: 5-minute points of the last ~40 hours */
+  history?(market: string): Promise<OiPoint[]>;
+}
+
+/** Binance has no open-interest stream: ask every 5 seconds. */
+function poll(url: string, read: (j: any) => number | null, on: (p: OiPoint[]) => void, st: (s: State) => void): () => void {
+  let dead = false, timer = 0, ok = false;
+  const tick = async () => {
+    if (dead) return;
+    try {
+      const r = await fetch(url);
+      if (r.status === 400) { st("absent"); return; }
+      const v = read(await r.json());
+      if (v !== null && v > 0) { if (!ok) { ok = true; st("live"); } on([{ t: Date.now(), v }]); }
+    } catch { if (ok) { ok = false; st("down"); } }
+    timer = window.setTimeout(tick, 5000);
+  };
+  st("connecting");
+  tick();
+  return () => { dead = true; window.clearTimeout(timer); };
+}
+
+export const OI_SOURCES: OiSource[] = [
+  {
+    id: "oi-bnf", name: "OI Binance", market: (b) => `${b}USDT`,
+    open: (m, _b, on, st) => poll(`${FUT_REST}/fapi/v1/openInterest?symbol=${m}`, (j) => Number(j?.openInterest) || null, on, st),
+    history: async (m) => {
+      const r = await fetch(`${FUT_REST}/futures/data/openInterestHist?symbol=${m}&period=5m&limit=500`);
+      if (!r.ok) return [];
+      const rows: any[] = await r.json();
+      return rows.map((x) => ({ t: Number(x.timestamp), v: Number(x.sumOpenInterest) })).filter((x) => x.v > 0);
+    },
+  },
+  {
+    id: "oi-byf", name: "OI Bybit", market: (b) => allowed("byf", b) ? `${b}USDT` : null,
+    open: (m, _b, on, st) => stream<OiPoint>({
+      url: "wss://stream.bybit.com/v5/public/linear",
+      hello: JSON.stringify({ op: "subscribe", args: [`tickers.${m}`] }),
+      ping: [JSON.stringify({ op: "ping" }), 20_000],
+      parse: (x) => {
+        if (x.op === "subscribe" && x.success === false) return "absent";
+        const v = Number(x?.data?.openInterest); // deltas carry it only when it changed
+        return x.topic && v > 0 ? [{ t: Number(x.ts) || Date.now(), v }] : null;
+      },
+    }, on, st),
+  },
+  {
+    id: "oi-okf", name: "OI OKX", market: (b) => allowed("okf", b) ? `${b}-USDT-SWAP` : null,
+    open: (m, _b, on, st) => stream<OiPoint>({
+      url: "wss://ws.okx.com:8443/ws/v5/public",
+      hello: JSON.stringify({ op: "subscribe", args: [{ channel: "open-interest", instId: m }] }),
+      ping: ["ping", 25_000],
+      parse: (x) => {
+        if (x.event === "error") return "absent";
+        if (x.arg?.channel !== "open-interest" || !Array.isArray(x.data)) return null;
+        return x.data.map((d: any) => ({ t: Number(d.ts), v: Number(d.oiCcy) })).filter((d: OiPoint) => d.v > 0);
+      },
+    }, on, st),
+  },
+  {
+    id: "oi-hl", name: "OI Hyperliquid", market: (b) => allowed("hl", b) ? b : null,
+    open: (m, _b, on, st) => stream<OiPoint>({
+      url: "wss://api.hyperliquid.xyz/ws",
+      hello: JSON.stringify({ method: "subscribe", subscription: { type: "activeAssetCtx", coin: m } }),
+      ping: [JSON.stringify({ method: "ping" }), 30_000],
+      parse: (x) => {
+        if (x.channel === "error") return "absent";
+        const v = Number(x?.data?.ctx?.openInterest);
+        return x.channel === "activeAssetCtx" && v > 0 ? [{ t: Date.now(), v }] : null;
+      },
+    }, on, st),
+  },
+];
