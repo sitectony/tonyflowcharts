@@ -505,6 +505,10 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
   orders (top 1% / 0.5% / 0.2%), spot and/or futures. Every order from $100K, and the top 1% of each exchange, is kept,
   so a new filter applies to the whole history at once. For a Hyperliquid order from $500K the tape also shows the
   taker's position in that coin, its leverage, entry and liquidation price, with a link to the address.
+- **Streaks**: a big buyer often splits his order into hundreds of small ones, so no single order is big while the
+  delta runs. A streak is a minute in which one exchange's net market buying (or selling) is at least $300K and above
+  99% of its recent minutes (learnt over the first ~10 minutes): a tag on the chart (▲ buying, ▼ selling) and a line in
+  the tape with the amount, seconds and number of trades. Switch in *Exchanges → Big orders*.
 - **History** is kept in the browser's own database (IndexedDB) for 3, 7, 14 or 30 days (*Exchanges → History*),
   for every exchange, open interest, price and big orders.
 - **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,
