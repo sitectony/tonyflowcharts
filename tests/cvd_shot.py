@@ -13,7 +13,7 @@ with sync_playwright() as p:
     pg.goto(base + "/cvd.html?s=BTCUSDT")
     pg.evaluate("localStorage.setItem('tfc-cvd-on', JSON.stringify(['bnf','byf','cb','hl','perp','oi-all'])); localStorage.setItem('tfc-cvd-tf','1')")
     pg.reload()
-    time.sleep(90)
+    time.sleep(70)
     tape1 = pg.inner_text("#tape-list")
     print("BTC legends", json.dumps(pg.eval_on_selector_all(".pane-legend", legend), ensure_ascii=False))
     print("TAPE1 rows", tape1.count("BUY") + tape1.count("SELL"))
@@ -26,7 +26,7 @@ with sync_playwright() as p:
     print("TAPE after reload rows", tape2.count("BUY") + tape2.count("SELL"))
     print("hl minutes kept", pg.evaluate("""() => new Promise(r => { const q = indexedDB.open('tonyflowcharts-cvd'); q.onsuccess = () => {
         const g = q.result.transaction('days').objectStore('days').getAllKeys(); g.onsuccess = () => r(g.result.slice(0, 40)); }; })"""))
-    pg.select_option("#big-filter", "rel:1"); time.sleep(1)
+    pg.click("#ex-btn"); time.sleep(0.3); pg.select_option("#big-filter", "rel:1"); time.sleep(1)
     print("menu th", pg.inner_text("#big-th"))
     pg.goto(base + "/cvd.html?s=1000PEPEUSDT")
     pg.evaluate("localStorage.setItem('tfc-cvd-on', JSON.stringify(['bnf','bns','byf','okf','cb','hl','perp','oi-all','oi-hl','oi-byf']))")
