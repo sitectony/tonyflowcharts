@@ -25,3 +25,5 @@ body { display: flex; flex-direction: column; }
 .dot.on { background: var(--up); } .dot.wait { background: var(--gold); } .dot.off { background: #444; }
 .price-legend { top: 4px; }
 @media (max-width: 600px) { .brand { display: none; } }
+.ex-head { color: var(--muted); font-size: 11px; text-transform: none; margin: 8px 0 2px; font-weight: 600; }
+.ex-head:first-child { margin-top: 0; }
