@@ -431,7 +431,8 @@ class WallsView implements IPrimitivePaneView {
             const c = a.bid ? BUY : SELL;
             ctx.fillStyle = `rgb(${c})`;
             ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill();
-            const txt = `${fmtQ(a.q)}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : ""}`;
+            // which wall, how much it took, what the open interest did
+            const txt = `${tag(a.src, a.spot)} took ${fmtQ(a.q)}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
             ctx.fillStyle = "rgba(20,20,20,0.85)";
             const tw = ctx.measureText(txt).width + 6;
             ctx.fillRect(x + 8, y - 6, tw, 12);
