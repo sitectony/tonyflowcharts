@@ -509,6 +509,14 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
   delta runs. A streak is a minute in which one exchange's net market buying (or selling) is at least $300K and above
   99% of its recent minutes (learnt over the first ~10 minutes): a tag on the chart (▲ buying, ▼ selling) and a line in
   the tape with the amount, seconds and number of trades. Switch in *Exchanges → Big orders*.
+- **Walls** (big limit orders with a memory), tab *Walls* next to the tape and lines on the price pane: big resting
+  orders of Binance futures and spot, Bybit, OKX and Hyperliquid within 1.5% of the price (a row of about 0.02% that
+  holds 4x the rows around it, for 3 s; Binance spot and OKX also from a deep snapshot every 30 s, Hyperliquid
+  grouped to reach further). Each wall ends as **held** (took market orders and stayed; more than it showed =
+  iceberg), **eaten**, **pulled** (gone without trades with the price near: fake) or **moved**. ◆ **Absorption**: a wall
+  took a big hit (25% of it, from $250K) and the price did not go through, with the exchange's open interest: up = new
+  positions opened against it, down = positions closing (take-profits). The tab also shows how each exchange's walls
+  usually end when the price comes to them.
 - **History** is kept in the browser's own database (IndexedDB) for 3, 7, 14 or 30 days (*Exchanges → History*),
   for every exchange, open interest, price and big orders.
 - **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,

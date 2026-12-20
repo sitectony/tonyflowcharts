@@ -11,6 +11,7 @@ import { WEB } from "../mode";
 import { WEB_SYMBOLS } from "../web/service";
 import { BigPrimitive, BigTrades, FILTERS, tapeHtml } from "./big";
 import { dayOf, getDays, prune, putDay } from "./db";
+import { SIZE_FILTERS, Walls, WallsPrimitive } from "./walls";
 import "./cvd.css";
 
 const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
@@ -97,10 +98,27 @@ let panes: Pane[] = [];
 const big = new BigTrades();
 priceSeries.attachPrimitive(new BigPrimitive(big, chart, priceSeries,
   (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN), (t) => (t - offsetAt(t)) * 1000));
+// big resting limit orders of several exchanges, and what became of each
+const walls = new Walls();
+(window as any).tfcWalls = walls; // for checking from the browser console
+priceSeries.attachPrimitive(new WallsPrimitive(walls, chart, priceSeries,
+  (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN), (t) => (t - offsetAt(t)) * 1000));
+walls.oiChange = (src) => {
+  const p = panes.find((x) => x.id === (src === "all" ? "oi-all" : `oi-${src}`)) ?? panes.find((x) => x.id === "oi-all");
+  if (!p || !p.oiMin.size) return null;
+  const k = keysOf(p.oiMin);
+  const last = k[k.length - 1];
+  let i = k.length - 1;
+  while (i > 0 && k[i] > last - 3 * MIN) i--;
+  const a = p.oiMin.get(k[i])![3], b = p.oiMin.get(last)![3];
+  return a > 0 && k[i] < last ? (b / a - 1) * 100 : null;
+};
 let tapeDirty = true;
 big.onChange = () => { tapeDirty = true; };
 const clock = (ms: number) => new Date(ms + offsetAt(ms / 1000) * 1000).toISOString().slice(11, 19);
+let tab: "tape" | "walls" = store.get("tfc-cvd-tab", "tape");
 function renderTape() {
+  if (tab === "walls") { $("walls-list").innerHTML = walls.panelHtml(unit(base()).coin, clock); return; }
   if (!tapeDirty) return;
   tapeDirty = false;
   $("tape-list").innerHTML = tapeHtml(big, unit(base()).coin, clock);
@@ -112,7 +130,7 @@ const base = () => symbol.replace(/USDT$/, "");
 const toChart = (ms: number) => (ms / 1000 + offsetAt(ms / 1000)) as UTCTimestamp;
 
 function add(p: Pane, trades: Trade[]) {
-  if (p.src) big.feed(p.id, p.kind === "spot", trades);
+  if (p.src) { big.feed(p.id, p.kind === "spot", trades); walls.trade(p.id, trades); }
   for (const t of trades) {
     if (!(t.q > 0) || t.t < p.cutoff) continue;
     const m = Math.floor(t.t / MIN) * MIN;
@@ -184,6 +202,7 @@ async function save() {
     }
     for (const d of pdays) await putDay(sym, "price", d, daysOf(prices, d, (m, x) => [m, ...x]));
     await big.save();
+    await walls.save();
   } finally { saving = false; }
 }
 
@@ -226,6 +245,7 @@ function build() {
   const sym = symbol;
   const hl = SOURCES.find((x) => x.id === "hl")!.market(b);
   big.setSymbol(symbol, hl ?? b, keepDays).then(() => { tapeDirty = true; draw(true); });
+  walls.setSymbol(symbol, b, keepDays);
   loadPrice(sym).then(() => draw(true));
   tapeDirty = true;
   for (const src of SOURCES) {
@@ -531,6 +551,30 @@ bigSpot.onchange = bigPerp.onchange = () => { big.setKinds(bigSpot.checked, bigP
 const bigStreaks = $("big-streaks") as HTMLInputElement;
 bigStreaks.checked = big.showStreaks;
 bigStreaks.onchange = () => { big.setStreaks(bigStreaks.checked); draw(true); };
+// walls: exchanges, size, ended ones
+const WALL_EX: [string, string][] = [["bnf", "Binance F"], ["bns", "Binance S"], ["byf", "Bybit F"], ["okf", "OKX F"], ["hl", "Hyperliquid F (near the price)"]];
+$("walls-ex").innerHTML = WALL_EX.map(([id, n]) => `<label class="ex-row"><input type="checkbox" data-w="${id}" ${walls.on.includes(id) ? "checked" : ""}> <span>${n}</span></label>`).join("");
+$("walls-ex").addEventListener("change", () => {
+  walls.setOn([...$("walls-ex").querySelectorAll<HTMLInputElement>("input[data-w]")].filter((x) => x.checked).map((x) => x.dataset.w!));
+  draw(true);
+});
+const wallMin = $("walls-min") as HTMLSelectElement;
+wallMin.innerHTML = SIZE_FILTERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+wallMin.value = String(walls.minUsd);
+wallMin.onchange = () => { walls.setMin(Number(wallMin.value)); draw(true); };
+const wallEnded = $("walls-ended") as HTMLInputElement;
+wallEnded.checked = walls.showEnded;
+wallEnded.onchange = () => { walls.setShowEnded(wallEnded.checked); draw(true); };
+const showTab = () => {
+  $("tape-list").classList.toggle("hidden", tab !== "tape");
+  $("walls-list").classList.toggle("hidden", tab !== "walls");
+  $("tab-tape").classList.toggle("active", tab === "tape");
+  $("tab-walls").classList.toggle("active", tab === "walls");
+  tapeDirty = true; renderTape();
+};
+$("tab-tape").onclick = () => { tab = "tape"; store.set("tfc-cvd-tab", tab); showTab(); };
+$("tab-walls").onclick = () => { tab = "walls"; store.set("tfc-cvd-tab", tab); showTab(); };
+showTab();
 const keepSel = $("keep") as HTMLSelectElement;
 keepSel.innerHTML = KEEP_CHOICES.map((d) => `<option value="${d}">${d} days</option>`).join("");
 keepSel.value = String(keepDays);
