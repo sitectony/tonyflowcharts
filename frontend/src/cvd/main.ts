@@ -100,6 +100,7 @@ priceSeries.attachPrimitive(new BigPrimitive(big, chart, priceSeries,
   (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN), (t) => (t - offsetAt(t)) * 1000));
 // big resting limit orders of several exchanges, and what became of each
 const walls = new Walls();
+(window as any).tfcWalls = walls; // for checking from the browser console
 priceSeries.attachPrimitive(new WallsPrimitive(walls, chart, priceSeries,
   (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN), (t) => (t - offsetAt(t)) * 1000));
 walls.oiChange = (src) => {
