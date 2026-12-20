@@ -9,6 +9,7 @@ import { OI_SOURCES, SOURCES, minuteKlines, type Kind, type OiPoint, type OiSour
 import { loadTimeZone, offsetAt, setTimeZone } from "../tz";
 import { WEB } from "../mode";
 import { WEB_SYMBOLS } from "../web/service";
+import { BigPrimitive, BigTrades, tapeHtml, type Strength } from "./big";
 import "./cvd.css";
 
 const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
@@ -88,11 +89,26 @@ const fmtK = (v: number) => {
 const fmtOi = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v) : +v.toFixed(2)).toLocaleString("en-US").replace(/,/g, " ");
 
 let panes: Pane[] = [];
+
+// big orders of every exchange: bubbles on the price pane and a tape on the right
+const big = new BigTrades();
+priceSeries.attachPrimitive(new BigPrimitive(big, chart, priceSeries, (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN)));
+let tapeDirty = true;
+big.onChange = () => { tapeDirty = true; };
+const clock = (ms: number) => new Date(ms + offsetAt(ms / 1000) * 1000).toISOString().slice(11, 19);
+function renderTape() {
+  if (!tapeDirty) return;
+  tapeDirty = false;
+  $("tape-list").innerHTML = tapeHtml(big.list, base(), clock);
+  const th = big.thresholds();
+  $("big-th").textContent = th ? `Big from: ${th}` : "Thresholds are being learnt from the first orders…";
+}
 const host = $("chart");
 const base = () => symbol.replace(/USDT$/, "");
 const toChart = (ms: number) => (ms / 1000 + offsetAt(ms / 1000)) as UTCTimestamp;
 
 function add(p: Pane, trades: Trade[]) {
+  if (p.src) big.feed(p.id, p.kind === "spot", trades);
   for (const t of trades) {
     if (!(t.q > 0) || t.t < p.cutoff) continue;
     const m = Math.floor(t.t / MIN) * MIN;
@@ -164,6 +180,8 @@ function build() {
   price.clear();
   panes = [];
   const b = base();
+  big.setSymbol(symbol, b);
+  tapeDirty = true;
   for (const src of SOURCES) {
     const market = src.market(b);
     panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0,
@@ -338,6 +356,7 @@ function draw(full = false) {
     p.lastBars = b;
   }
   legend();
+  renderTape();
 }
 
 const STATE_TEXT: Record<string, string> = { connecting: "connecting…", live: "live", absent: "not listed", down: "reconnecting…", sum: "" };
@@ -419,5 +438,17 @@ new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
 document.title = `CVD ${base()} · TonyFlowCharts`;
 build();
 setInterval(() => draw(false), 1000);
-setInterval(save, 30_000);
+setInterval(() => { save(); big.save(); }, 30_000);
+addEventListener("pagehide", () => big.save());
+
+const bigSel = $("big-str") as HTMLSelectElement;
+bigSel.value = big.strength;
+bigSel.onchange = () => { big.setStrength(bigSel.value as Strength); tapeDirty = true; draw(true); };
+const bigLab = $("big-labels") as HTMLInputElement;
+bigLab.checked = big.labels;
+bigLab.onchange = () => { big.labels = bigLab.checked; store.set("tfc-cvd-big-labels", big.labels); draw(true); };
+let tapeOn = store.get("tfc-cvd-tape", innerWidth > 800);
+const tapeShow = () => { $("tape").classList.toggle("hidden", !tapeOn); $("tape-btn").classList.toggle("active", tapeOn); requestAnimationFrame(placeLabels); };
+$("tape-btn").onclick = () => { tapeOn = !tapeOn; store.set("tfc-cvd-tape", tapeOn); tapeShow(); };
+tapeShow();
 addEventListener("pagehide", save);

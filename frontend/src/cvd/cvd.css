@@ -27,3 +27,18 @@ body { display: flex; flex-direction: column; }
 @media (max-width: 600px) { .brand { display: none; } }
 .ex-head { color: var(--muted); font-size: 11px; text-transform: none; margin: 8px 0 2px; font-weight: 600; }
 .ex-head:first-child { margin-top: 0; }
+.main { flex: 1; min-height: 0; display: flex; }
+.main #chart { flex: 1; min-width: 0; }
+#tape { width: 290px; border-left: 1px solid var(--line); overflow-y: auto; background: #161616; font-size: 12px; }
+.tape-head { position: sticky; top: 0; background: #1b1b1b; padding: 6px 10px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.tape-empty { color: var(--muted); padding: 10px; }
+.tp { padding: 5px 10px; border-bottom: 1px solid #202020; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.tp.whale { background: #1f1c14; }
+.tp.whale .tp-u { color: var(--gold); font-weight: 700; }
+.tp-t { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tp-x { font-weight: 600; min-width: 52px; }
+.tp-q, .tp-u { font-variant-numeric: tabular-nums; }
+.tp a { color: #4fc3c7; text-decoration: none; }
+.tp-pos { width: 100%; color: #cfc6b0; font-size: 11px; }
+.ex-row select { margin-left: auto; }
+@media (max-width: 700px) { .main { flex-direction: column; } #tape { width: auto; height: 34%; border-left: 0; border-top: 1px solid var(--line); } }

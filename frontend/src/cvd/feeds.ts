@@ -7,7 +7,7 @@ const env = (import.meta as any).env ?? {};
 export const SPOT_REST: string = env.VITE_BINANCE_SPOT_REST || "https://api.binance.com";
 const SPOT_WS: string = env.VITE_BINANCE_SPOT_WS || "wss://stream.binance.com:9443/ws";
 
-export interface Trade { t: number; q: number; buy: boolean; p: number }
+export interface Trade { t: number; q: number; buy: boolean; p: number; who?: string /* taker's address (Hyperliquid) */ }
 export type State = "connecting" | "live" | "absent" | "down";
 export type Kind = "perp" | "spot";
 
@@ -170,7 +170,8 @@ export const SOURCES: Source[] = [
         if (x.channel === "error") return "absent";
         if (x.channel !== "trades" || !Array.isArray(x.data)) return null;
         // side is the taker's: B = bought, A = sold
-        return x.data.map((d: any) => ({ t: num(d.time), q: num(d.sz), buy: d.side === "B", p: num(d.px) }));
+        // users = [buyer, seller]: the taker is the buyer when side is B
+        return x.data.map((d: any) => ({ t: num(d.time), q: num(d.sz), buy: d.side === "B", p: num(d.px), who: d.users?.[d.side === "B" ? 0 : 1] }));
       },
     }, on, st),
   },
@@ -274,3 +275,21 @@ export const OI_SOURCES: OiSource[] = [
     }, on, st),
   },
 ];
+
+
+/** A Hyperliquid account's position in one coin (public: every account is on-chain). */
+export interface HlPosition { size: number; entry: number; lev: number; levType: string; liq: number | null; value: number }
+export async function hlPosition(user: string, coin: string): Promise<HlPosition | null> {
+  const r = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "clearinghouseState", user }),
+  });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const p = (j?.assetPositions ?? []).map((a: any) => a.position).find((x: any) => x?.coin === coin);
+  if (!p) return { size: 0, entry: 0, lev: 0, levType: "", liq: null, value: 0 };
+  return {
+    size: Number(p.szi), entry: Number(p.entryPx), lev: Number(p.leverage?.value) || 0, levType: p.leverage?.type ?? "",
+    liq: p.liquidationPx ? Number(p.liquidationPx) : null, value: Number(p.positionValue),
+  };
+}
