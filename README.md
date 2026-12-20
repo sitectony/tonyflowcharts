@@ -517,6 +517,10 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
   took a big hit (25% of it, from $250K) and the price did not go through, with the exchange's open interest: up = new
   positions opened against it, down = positions closing (take-profits). The tab also shows how each exchange's walls
   usually end when the price comes to them.
+- **Walls on the main chart**: the *Walls* button next to *CVD ↗* draws the same walls on the main chart. The CVD
+  window finds them (it keeps the order books) and sends them over every 2 s, so it must be open; the button opens it.
+- **Hyperliquid positions** in the tape say what the order did: opened, added to, cut, closed or flipped a position,
+  with the size before, and the position after (size, leverage, entry, liquidation price).
 - **History** is kept in the browser's own database (IndexedDB) for 3, 7, 14 or 30 days (*Exchanges → History*),
   for every exchange, open interest, price and big orders.
 - **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,

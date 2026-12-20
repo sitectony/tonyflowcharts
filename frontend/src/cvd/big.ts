@@ -409,13 +409,23 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
   }).join("");
 
   function row(b: Big, whale: boolean) {
+    // the taker's position right after the order, and what the order did to it:
+    // before = after minus the order (a sell takes size away, a buy adds it)
     let pos = "";
-    if (b.pos && b.pos.size !== 0) {
-      const side = b.pos.size > 0 ? "long" : "short";
-      pos = `<div class="tp-pos">${side} ${fmtQ(Math.abs(b.pos.size))} ${coin} · ${b.pos.lev}x ${b.pos.levType === "isolated" ? "isolated" : "cross"}` +
-        ` · entry ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · liq. ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}</div>`;
-    } else if (b.pos && b.pos.size === 0) {
-      pos = `<div class="tp-pos">position closed by this order</div>`;
+    if (b.pos) {
+      const after = b.pos.size, before = after + (b.buy ? -b.q : b.q);
+      const tiny = Math.max(Math.abs(before), Math.abs(after), b.q) * 0.02;
+      const side = (x: number) => (x > 0 ? "long" : "short");
+      const sz = (x: number) => `${fmtQ(Math.abs(x))} ${coin}`;
+      let what: string;
+      if (Math.abs(after) <= tiny) what = Math.abs(before) <= tiny ? "no position" : `closed ${side(before)} of ${sz(before)}`;
+      else if (Math.abs(before) <= tiny) what = `opened ${side(after)}`;
+      else if (Math.sign(before) !== Math.sign(after)) what = `flipped ${side(before)} ${sz(before)} → ${side(after)}`;
+      else if (Math.abs(after) > Math.abs(before)) what = `added to ${side(after)} (was ${sz(before)})`;
+      else what = `cut ${side(after)} (was ${sz(before)})`;
+      const now = Math.abs(after) <= tiny ? "" : ` · now ${side(after)} ${sz(after)} · ${b.pos.lev}x ${b.pos.levType === "isolated" ? "isolated" : "cross"}` +
+        ` · entry ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · liq. ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}`;
+      pos = `<div class="tp-pos"><b>${what}</b>${now}</div>`;
     }
     const link = b.who ? ` <a href="https://hypurrscan.io/address/${b.who}" target="_blank" rel="noopener">${b.who.slice(0, 6)}…</a>` : "";
     return `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +

@@ -1,3 +1,4 @@
+import { WallsPrimitive, type WallsData } from "./cvd/walls";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -2281,7 +2282,49 @@ init();
   try { bc = new BroadcastChannel("tonyflowcharts"); } catch { /* old browser: the window keeps its own symbol */ }
   const symEl = document.getElementById("symbol") as HTMLSelectElement;
   symEl.addEventListener("change", () => bc?.postMessage({ symbol: symEl.value }));
-  document.getElementById("cvd-open")?.addEventListener("click", () => {
-    window.open(`./cvd.html?s=${encodeURIComponent(symEl.value)}`, "tfc-cvd", "width=1100,height=900");
+  const openCvd = () => window.open(`./cvd.html?s=${encodeURIComponent(symEl.value)}`, "tfc-cvd", "width=1100,height=900");
+  document.getElementById("cvd-open")?.addEventListener("click", openCvd);
+
+  // walls on this chart: drawn from what the CVD window finds (it keeps the order books; this chart stays light)
+  const wallsBtn = document.getElementById("walls-toggle");
+  let wallsOn = false;
+  try { wallsOn = localStorage.getItem("tfc-main-walls") === "1"; } catch { /* default off */ }
+  let got = 0;
+  const data: WallsData = { on: [], showEnded: true, live: [], ended: [], absorbs: [], shown: () => true };
+  const shown: WallsData = { on: [], showEnded: true, live: [], ended: [], absorbs: [], shown: () => true };
+  const sync = () => {
+    const ok = wallsOn && Date.now() - got < 10_000;
+    shown.on = ok ? data.on : [];
+    shown.live = data.live; shown.ended = data.ended; shown.absorbs = data.absorbs; shown.showEnded = data.showEnded;
+    wallsBtn?.classList.toggle("active", wallsOn);
+    if (wallsBtn) wallsBtn.title = wallsOn && !ok ? "Walls: waiting for the CVD window (it finds them)" : "Big limit orders (walls) of five exchanges on this chart, from the CVD window";
+    candleSeries.applyOptions({}); fpSeries.applyOptions({}); // redraw
+  };
+  if (bc) bc.addEventListener("message", (e: MessageEvent) => {
+    const w = e.data?.walls;
+    if (!w || w.symbol !== symEl.value) return;
+    Object.assign(data, { on: w.on, showEnded: w.showEnded, live: w.live, ended: w.ended, absorbs: w.absorbs });
+    got = Date.now();
+    if (wallsOn) sync();
   });
+  const barOf = (ms: number): Time => {
+    const c = candles;
+    const t = ms / 1000;
+    if (!c || !c.t.length) return t as UTCTimestamp;
+    let lo = 0, hi = c.t.length - 1;
+    if (t < c.t[0]) return c.t[0] as UTCTimestamp;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c.t[m] <= t) lo = m; else hi = m - 1; }
+    return c.t[lo] as UTCTimestamp;
+  };
+  for (const series of [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Time>[]) {
+    series.attachPrimitive(new WallsPrimitive(shown, chart, series, barOf, (t) => t * 1000));
+  }
+  wallsBtn?.addEventListener("click", () => {
+    wallsOn = !wallsOn;
+    try { localStorage.setItem("tfc-main-walls", wallsOn ? "1" : "0"); } catch { /* fine */ }
+    if (wallsOn && Date.now() - got > 10_000) openCvd(); // the CVD window finds the walls
+    sync();
+  });
+  setInterval(sync, 2000);
+  sync();
 }

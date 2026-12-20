@@ -533,6 +533,19 @@ try {
   bc.onmessage = (e) => { if (e.data?.symbol && $("follow") && ($("follow") as HTMLInputElement).checked) setSymbol(String(e.data.symbol)); };
 } catch { /* old browser: no sync */ }
 
+// the main chart can draw the walls too: it gets them from here every 2 s (no second set of order books)
+try {
+  const out = new BroadcastChannel("tonyflowcharts");
+  setInterval(() => {
+    const since = Date.now() - 6 * 3_600_000;
+    out.postMessage({ walls: {
+      symbol, on: walls.on, showEnded: walls.showEnded,
+      live: [...walls.live.values()].filter((w) => walls.shown(w)),
+      ended: walls.ended.filter((w) => (w.t1 ?? 0) >= since && w.end !== "removed" && walls.shown(w)),
+      absorbs: walls.absorbs.filter((a) => a.t >= since && walls.on.includes(a.src)),
+    } });
+  }, 2000);
+} catch { /* old browser */ }
 new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
 document.title = `CVD ${base()} · TonyFlowCharts`;
 build();
