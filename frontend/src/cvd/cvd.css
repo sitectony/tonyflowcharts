@@ -49,3 +49,14 @@ body { display: flex; flex-direction: column; }
 .tp.streak { background: #17201a; }
 .tp.streak.s { background: #1d1722; }
 .tp.streak .tp-u { font-weight: 700; }
+.tab { font: inherit; font-weight: 600; background: none; border: 0; color: var(--muted); padding: 2px 8px 2px 0; cursor: pointer; }
+.tab.active { color: var(--text); text-decoration: underline; text-decoration-color: var(--up); text-underline-offset: 4px; }
+.tape-head.sub { position: static; margin-top: 6px; font-size: 12px; }
+.wstat { padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 11px; border-bottom: 1px solid #202020; }
+.wl, .ab { padding: 4px 10px; border-bottom: 1px solid #202020; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.wl.a { background: #1b1720; } .wl.b { background: #161d17; }
+.wp { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 70px; }
+.wq, .wu, .wd { font-variant-numeric: tabular-nums; } .wd { color: var(--muted); margin-left: auto; }
+.wn { width: 100%; color: var(--muted); font-size: 11px; }
+.wmid { padding: 4px 10px; text-align: center; color: var(--gold); font-weight: 700; border-bottom: 1px solid #202020; }
+.rep { padding: 4px 10px; font-size: 12px; border-bottom: 1px solid #202020; }
