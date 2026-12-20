@@ -5,16 +5,17 @@ import {
   CandlestickSeries, ColorType, CrosshairMode, createChart,
   type CandlestickData, type ISeriesApi, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import { OI_SOURCES, SOURCES, minuteKlines, type Kind, type OiPoint, type OiSource, type Source, type State, type Trade } from "./feeds";
+import { OI_SOURCES, SOURCES, minuteKlines, unit, type Kind, type OiPoint, type OiSource, type Source, type State, type Trade } from "./feeds";
 import { loadTimeZone, offsetAt, setTimeZone } from "../tz";
 import { WEB } from "../mode";
 import { WEB_SYMBOLS } from "../web/service";
-import { BigPrimitive, BigTrades, tapeHtml, type Strength } from "./big";
+import { BigPrimitive, BigTrades, FILTERS, tapeHtml } from "./big";
+import { dayOf, getDays, prune, putDay } from "./db";
 import "./cvd.css";
 
 const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
 const MIN = 60_000, DAY = 86_400_000;
-const KEEP_MS = 3 * DAY;
+const KEEP_CHOICES = [3, 7, 14, 30];
 const TFS: [string, number][] = [["1m", 1], ["5m", 5], ["15m", 15], ["1h", 60]];
 
 /** One minute of trades: buy and sell volume, and the lowest / highest running delta inside the minute. */
@@ -38,6 +39,7 @@ interface Pane {
   stop?: () => void;
   shown: number;            // bars last given to the chart
   lastBars?: CandlestickData<UTCTimestamp>[];
+  dirty: Set<number>;       // days changed since the last save
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -48,10 +50,11 @@ const store = {
 
 setTimeZone(loadTimeZone());
 const params = new URLSearchParams(location.search);
-const symbols = WEB ? WEB_SYMBOLS : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT"];
+const symbols = WEB ? WEB_SYMBOLS : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT"];
 let symbol = (params.get("s") || store.get("tfc-cvd-symbol", "BTCUSDT")).toUpperCase();
 if (!symbols.includes(symbol)) symbol = "BTCUSDT";
 let tf = store.get("tfc-cvd-tf", 5);
+let keepDays: number = store.get("tfc-cvd-keep", 30);    // history kept in this browser (days)
 let reset: "day" | "none" = store.get("tfc-cvd-reset", "day");
 const DEFAULT_ON = ["bnf", "bns", "byf", "cb", "hl", "spot", "perp", "oi-all"];
 let on: string[] = store.get("tfc-cvd-on", DEFAULT_ON);
@@ -61,7 +64,7 @@ if (!store.get("tfc-cvd-oi-added", false)) { // open interest came later: show i
 }
 
 // price candles: minute OHLC from Binance futures
-const price = new Map<number, [number, number, number, number]>();
+let price = new Map<number, [number, number, number, number]>();
 
 const chart = createChart($("chart"), {
   autoSize: true,
@@ -92,16 +95,17 @@ let panes: Pane[] = [];
 
 // big orders of every exchange: bubbles on the price pane and a tape on the right
 const big = new BigTrades();
-priceSeries.attachPrimitive(new BigPrimitive(big, chart, priceSeries, (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN)));
+priceSeries.attachPrimitive(new BigPrimitive(big, chart, priceSeries,
+  (ms) => toChart(Math.floor(ms / (tf * MIN)) * tf * MIN), (t) => (t - offsetAt(t)) * 1000));
 let tapeDirty = true;
 big.onChange = () => { tapeDirty = true; };
 const clock = (ms: number) => new Date(ms + offsetAt(ms / 1000) * 1000).toISOString().slice(11, 19);
 function renderTape() {
   if (!tapeDirty) return;
   tapeDirty = false;
-  $("tape-list").innerHTML = tapeHtml(big.list, base(), clock);
+  $("tape-list").innerHTML = tapeHtml(big, unit(base()).coin, clock);
   const th = big.thresholds();
-  $("big-th").textContent = th ? `Big from: ${th}` : "Thresholds are being learnt from the first orders…";
+  $("big-th").textContent = big.filter.startsWith("rel") ? (th ? `Big from: ${th}` : "Each exchange's level is learnt from its first few hundred orders…") : "";
 }
 const host = $("chart");
 const base = () => symbol.replace(/USDT$/, "");
@@ -112,6 +116,7 @@ function add(p: Pane, trades: Trade[]) {
   for (const t of trades) {
     if (!(t.q > 0) || t.t < p.cutoff) continue;
     const m = Math.floor(t.t / MIN) * MIN;
+    p.dirty.add(dayOf(m));
     let x = p.minutes.get(m);
     if (!x) { x = { b: 0, s: 0, lo: 0, hi: 0 }; p.minutes.set(m, x); }
     if (t.buy) x.b += t.q; else x.s += t.q;
@@ -119,6 +124,7 @@ function add(p: Pane, trades: Trade[]) {
     if (d < x.lo) x.lo = d;
     if (d > x.hi) x.hi = d;
     if (p.id === "bnf") {
+      priceDirty.add(dayOf(m));
       const c = price.get(m);
       if (!c) price.set(m, [t.p, t.p, t.p, t.p]);
       else { c[1] = Math.max(c[1], t.p); c[2] = Math.min(c[2], t.p); c[3] = t.p; }
@@ -126,31 +132,65 @@ function add(p: Pane, trades: Trade[]) {
   }
 }
 
-const saveKey = (id: string) => `tfc-cvd-${symbol}-${id}`;
-function load(p: Pane) {
-  const rows: number[][] = store.get(saveKey(p.id), []);
-  const old = Date.now() - KEEP_MS;
-  if (p.oi) { for (const [m, o, h, l, c] of rows) if (m >= old) p.oiMin.set(m, [o, h, l, c]); return; }
-  for (const [m, b, s, lo, hi] of rows) if (m >= old) p.minutes.set(m, { b, s, lo, hi });
-}
-function save() {
-  const old = Date.now() - KEEP_MS;
-  const r6 = (x: number) => +x.toFixed(6);
-  for (const p of panes) {
-    const rows: number[][] = [];
-    if (p.oi) {
-      for (const [m, x] of p.oiMin) if (m >= old) rows.push([m, ...x.map(r6)]);
-    } else {
-      if (!p.src || p.src.klines) continue; // Binance comes back from its klines
-      for (const [m, x] of p.minutes) if (m >= old) rows.push([m, r6(x.b), r6(x.s), r6(x.lo), r6(x.hi)]);
-    }
-    store.set(saveKey(p.id), rows);
+// ------------------------------------------------------------------ history in the browser (IndexedDB, one record a day)
+type Row = number[];
+const priceDirty = new Set<number>();
+
+/** Days of one pane from the browser's database; what the window already has (newer) stays. */
+async function load(p: Pane, sym: string) {
+  const from = dayOf(Date.now()) - keepDays + 1;
+  const days = await getDays<Row>(sym, p.id, from);
+  // older versions kept 3 days in localStorage: take them over once
+  const legacyKey = `tfc-cvd-${sym}-${p.id}`;
+  const legacy: Row[] = store.get(legacyKey, []);
+  if (legacy.length) { days.push(legacy); try { localStorage.removeItem(legacyKey); } catch { /* fine */ } legacy.forEach((r) => p.dirty.add(dayOf(r[0]))); }
+  if (sym !== symbol) return;
+  const old = from * DAY;
+  for (const rows of days) for (const r of rows) {
+    const m = r[0];
+    if (m < old) continue;
+    if (p.oi) { if (!p.oiMin.has(m)) p.oiMin.set(m, [r[1], r[2], r[3], r[4]]); }
+    else if (!p.minutes.has(m)) p.minutes.set(m, { b: r[1], s: r[2], lo: r[3], hi: r[4] });
   }
+}
+async function loadPrice(sym: string) {
+  const days = await getDays<Row>(sym, "price", dayOf(Date.now()) - keepDays + 1);
+  if (sym !== symbol) return;
+  for (const rows of days) for (const r of rows) if (!price.has(r[0])) price.set(r[0], [r[1], r[2], r[3], r[4]]);
+}
+
+let saving = false;
+async function save() {
+  if (saving) return;
+  saving = true;
+  const sym = symbol, list = panes, prices = price, pdays = [...priceDirty];
+  priceDirty.clear();
+  const r6 = (x: number) => +x.toPrecision(8);
+  const daysOf = <T>(map: Map<number, T>, d: number, row: (m: number, x: T) => Row) => {
+    const lo = d * DAY, hi = lo + DAY, out: Row[] = [];
+    for (const [m, x] of map) if (m >= lo && m < hi) out.push(row(m, x));
+    return out;
+  };
+  try {
+    for (const p of list) {
+      if (!p.src && !p.oi) continue;
+      const days = [...p.dirty];
+      p.dirty.clear();
+      for (const d of days) {
+        const rows = p.oi ? daysOf(p.oiMin, d, (m, x) => [m, ...x.map(r6)])
+          : daysOf(p.minutes, d, (m, x) => [m, r6(x.b), r6(x.s), r6(x.lo), r6(x.hi)]);
+        await putDay(sym, p.id, d, rows);
+      }
+    }
+    for (const d of pdays) await putDay(sym, "price", d, daysOf(prices, d, (m, x) => [m, ...x]));
+    await big.save();
+  } finally { saving = false; }
 }
 
 function addOi(p: Pane, pts: OiPoint[]) {
   for (const { t, v } of pts) {
     const m = Math.floor(t / MIN) * MIN;
+    p.dirty.add(dayOf(m));
     const x = p.oiMin.get(m);
     if (!x) p.oiMin.set(m, [v, v, v, v]);
     else { x[1] = Math.max(x[1], v); x[2] = Math.min(x[2], v); x[3] = v; }
@@ -166,10 +206,12 @@ async function history(p: Pane, sym: string) {
     const rows = await minuteKlines(kind, p.src!.market(base())!);
     if (sym !== symbol) return;
     cutoff = Date.now();
-    for (const [m, o, h, l, c, v, tb] of rows) {
-      const d = 2 * tb - v;
+    const k = p.src!.mult?.(base()) ?? 1;
+    for (const [m, o, h, l, c, v0, tb0] of rows) {
+      const v = v0 * k, tb = tb0 * k, d = 2 * tb - v;
       p.minutes.set(m, { b: tb, s: v - tb, lo: Math.min(0, d), hi: Math.max(0, d) });
-      if (kind === "futures") price.set(m, [o, h, l, c]);
+      p.dirty.add(dayOf(m));
+      if (kind === "futures") { price.set(m, [o, h, l, c]); priceDirty.add(dayOf(m)); }
     }
   } catch { /* history is a bonus: live still works */ }
   p.cutoff = cutoff;
@@ -177,49 +219,60 @@ async function history(p: Pane, sym: string) {
 
 function build() {
   for (const p of panes) { p.stop?.(); p.label?.remove(); if (p.series) chart.removeSeries(p.series); }
-  price.clear();
+  price = new Map();
+  priceDirty.clear();
   panes = [];
   const b = base();
-  big.setSymbol(symbol, b);
+  const sym = symbol;
+  const hl = SOURCES.find((x) => x.id === "hl")!.market(b);
+  big.setSymbol(symbol, hl ?? b, keepDays).then(() => { tapeDirty = true; draw(true); });
+  loadPrice(sym).then(() => draw(true));
   tapeDirty = true;
   for (const src of SOURCES) {
     const market = src.market(b);
-    panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0,
+    panes.push({ id: src.id, name: src.name, kind: src.kind, src, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set(),
       note: market ? undefined : "not listed" });
   }
-  panes.push({ id: "spot", name: "All spot", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
-  panes.push({ id: "perp", name: "All futures", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
+  panes.push({ id: "spot", name: "All spot", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set() });
+  panes.push({ id: "perp", name: "All futures", kind: "sum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set() });
   for (const oi of OI_SOURCES) {
     const market = oi.market(b);
-    panes.push({ id: oi.id, name: oi.name, kind: "oi", oi, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0,
+    panes.push({ id: oi.id, name: oi.name, kind: "oi", oi, state: market ? "connecting" : "absent", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set(),
       note: market ? undefined : "not listed" });
   }
-  panes.push({ id: "oi-all", name: "OI all futures", kind: "oisum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0 });
+  panes.push({ id: "oi-all", name: "OI all futures", kind: "oisum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set() });
   for (const p of panes) {
     if (p.oi) {
-      load(p);
+      const loading = load(p, sym);
       const market = p.oi.market(b);
       if (!market) continue;
       const oi = p.oi;
-      p.stop = oi.open(market, b, (pts) => addOi(p, pts), (st, note) => { p.state = st; p.note = note; legend(); });
+      const k = oi.mult?.(b) ?? 1;
+      p.stop = oi.open(market, b, (pts) => addOi(p, k === 1 ? pts : pts.map((x) => ({ t: x.t, v: x.v * k }))),
+        (st, note) => { p.state = st; p.note = note; legend(); });
       if (oi.history) {
-        const sym = symbol;
-        oi.history(market).then((pts) => {
+        Promise.all([oi.history(market), loading]).then(([pts]) => {
           if (sym !== symbol) return;
-          for (const { t, v } of pts) { const m = Math.floor(t / MIN) * MIN; if (!p.oiMin.has(m)) p.oiMin.set(m, [v, v, v, v]); }
+          for (const { t, v } of pts) {
+            const m = Math.floor(t / MIN) * MIN;
+            if (!p.oiMin.has(m)) { p.oiMin.set(m, [v * k, v * k, v * k, v * k]); p.dirty.add(dayOf(m)); }
+          }
           draw(true);
         }).catch(() => { /* live still works */ });
-      }
+      } else loading.then(() => draw(true));
       continue;
     }
     if (!p.src) continue;
-    load(p);
+    const loading = load(p, sym);
     const market = p.src.market(b);
     if (!market) continue;
+    const k = p.src.mult?.(b) ?? 1;
     // live first, so no trade between the klines and the stream is lost (older ones are dropped by the cutoff)
     if (p.src.klines) p.cutoff = Number.MAX_SAFE_INTEGER;
-    p.stop = p.src.open(market, b, (t) => add(p, t), (s, note) => { p.state = s; p.note = note; legend(); });
-    if (p.src.klines) history(p, symbol).then(() => draw(true));
+    p.stop = p.src.open(market, b, (t) => add(p, k === 1 ? t : t.map((x) => ({ ...x, q: x.q * k, p: x.p / k }))),
+      (s, note) => { p.state = s; p.note = note; legend(); });
+    if (p.src.klines) loading.then(() => history(p, sym)).then(() => draw(true));
+    else loading.then(() => draw(true));
   }
   layout();
   draw(true);
@@ -259,39 +312,62 @@ function placeLabels() {
   }
 }
 
-/** Total open interest: each exchange's last value carried forward, summed from the minute all live ones have one. */
-function oiSum() {
+/** Sorted minutes of a map, kept between calls (rebuilt only when minutes were added). */
+const keyCache = new WeakMap<Map<number, unknown>, { n: number; keys: number[] }>();
+function keysOf(map: Map<number, unknown>): number[] {
+  const c = keyCache.get(map);
+  if (c && c.n === map.size) return c.keys;
+  const keys = [...map.keys()].sort((a, b) => a - b);
+  keyCache.set(map, { n: map.size, keys });
+  return keys;
+}
+function lastBefore(map: Map<number, OiMin>, t: number): number {
+  const k = keysOf(map);
+  let lo = 0, hi = k.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (k[m] < t) lo = m + 1; else hi = m; }
+  return lo > 0 ? map.get(k[lo - 1])![3] : 0;
+}
+
+/** Total open interest: each exchange's last value carried forward, summed from the minute all live ones have one.
+ *  With `from`, only the minutes from that time on are worked out again. */
+function oiSum(from = 0) {
   const sum = panes.find((p) => p.id === "oi-all")!;
-  sum.oiMin = new Map();
   const parts = panes.filter((p) => p.kind === "oi" && p.state === "live" && p.oiMin.size);
+  if (!from) { sum.oiMin.clear(); keyCache.delete(sum.oiMin); }
+  else for (const m of [...sum.oiMin.keys()]) if (m >= from) sum.oiMin.delete(m);
   if (!parts.length) return;
-  const keys = [...new Set(parts.flatMap((p) => [...p.oiMin.keys()]))].sort((a, b) => a - b);
-  const last = new Array(parts.length).fill(0);
+  const keys = from ? [...new Set(parts.flatMap((p) => keysOf(p.oiMin).filter((m) => m >= from)))].sort((a, b) => a - b)
+    : [...new Set(parts.flatMap((p) => keysOf(p.oiMin)))].sort((a, b) => a - b);
+  const last = parts.map((p) => (from ? lastBefore(p.oiMin, from) : 0));
   for (const m of keys) {
     parts.forEach((p, i) => { const x = p.oiMin.get(m); if (x) last[i] = x[3]; });
     if (last.every((v) => v > 0)) { const v = last.reduce((a, b) => a + b, 0); sum.oiMin.set(m, [v, v, v, v]); }
   }
 }
 
-function sums() {
-  oiSum();
+/** "All spot" and "All futures": minutes summed over the exchanges. With `from`, only the minutes from then on. */
+function sums(from = 0) {
+  oiSum(from);
   for (const kind of ["spot", "perp"] as const) {
     const sum = panes.find((p) => p.id === kind)!;
-    sum.minutes = new Map();
+    if (!from) { sum.minutes.clear(); keyCache.delete(sum.minutes); }
+    else for (let m = from; m <= Date.now(); m += MIN) sum.minutes.delete(m);
     for (const p of panes) {
       if (p.kind !== kind || p.state === "absent") continue;
-      for (const [m, x] of p.minutes) {
+      const add1 = (m: number, x: Min) => {
         const y = sum.minutes.get(m);
         if (!y) sum.minutes.set(m, { ...x });
         else { y.lo = Math.min(y.lo, (y.b - y.s) + x.lo); y.hi = Math.max(y.hi, (y.b - y.s) + x.hi); y.b += x.b; y.s += x.s; }
-      }
+      };
+      if (!from) for (const [m, x] of p.minutes) add1(m, x);
+      else for (let m = from; m <= Date.now(); m += MIN) { const x = p.minutes.get(m); if (x) add1(m, x); }
     }
   }
 }
 
 /** Minutes -> CVD candles of the timeframe (reset at 00:00 UTC if chosen). */
 function bars(mins: Minutes): CandlestickData<UTCTimestamp>[] {
-  const keys = [...mins.keys()].sort((a, b) => a - b);
+  const keys = keysOf(mins);
   const out: CandlestickData<UTCTimestamp>[] = [];
   const step = tf * MIN;
   let cum = 0, day = -1, cur = -1, o = 0, r = 0, lo = 0, hi = 0;
@@ -315,7 +391,7 @@ function bars(mins: Minutes): CandlestickData<UTCTimestamp>[] {
 
 /** Minutes of open interest -> candles of the timeframe. */
 function oiBars(mins: Map<number, OiMin>): CandlestickData<UTCTimestamp>[] {
-  const keys = [...mins.keys()].sort((a, b) => a - b);
+  const keys = keysOf(mins);
   const out: CandlestickData<UTCTimestamp>[] = [];
   const step = tf * MIN;
   for (const m of keys) {
@@ -329,7 +405,7 @@ function oiBars(mins: Map<number, OiMin>): CandlestickData<UTCTimestamp>[] {
 }
 
 function priceBars(): CandlestickData<UTCTimestamp>[] {
-  const keys = [...price.keys()].sort((a, b) => a - b);
+  const keys = keysOf(price);
   const out: CandlestickData<UTCTimestamp>[] = [];
   const step = tf * MIN;
   for (const m of keys) {
@@ -342,9 +418,12 @@ function priceBars(): CandlestickData<UTCTimestamp>[] {
   return out;
 }
 
-let priceShown = 0;
+let priceShown = 0, lastFull = 0, lastBucket = 0;
 function draw(full = false) {
-  sums();
+  // the sums are worked out in full now and then; every second only the current bar is redone
+  const now = Date.now(), step = tf * MIN, bucket = Math.floor(now / step) * step;
+  if (full || bucket !== lastBucket || now - lastFull > 15_000) { sums(); lastFull = now; lastBucket = bucket; }
+  else sums(bucket);
   const pb = priceBars();
   if (full || pb.length !== priceShown) { priceSeries.setData(pb); priceShown = pb.length; }
   else if (pb.length) priceSeries.update(pb[pb.length - 1]);
@@ -438,12 +517,26 @@ new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
 document.title = `CVD ${base()} · TonyFlowCharts`;
 build();
 setInterval(() => draw(false), 1000);
-setInterval(() => { save(); big.save(); }, 30_000);
-addEventListener("pagehide", () => big.save());
+setInterval(save, 30_000);
+addEventListener("pagehide", () => { save(); });
+addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 
-const bigSel = $("big-str") as HTMLSelectElement;
-bigSel.value = big.strength;
-bigSel.onchange = () => { big.setStrength(bigSel.value as Strength); tapeDirty = true; draw(true); };
+const bigSel = $("big-filter") as HTMLSelectElement;
+bigSel.innerHTML = FILTERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+bigSel.value = big.filter;
+bigSel.onchange = () => { big.setFilter(bigSel.value); draw(true); };
+const bigSpot = $("big-spot") as HTMLInputElement, bigPerp = $("big-perp") as HTMLInputElement;
+bigSpot.checked = big.spot; bigPerp.checked = big.perp;
+bigSpot.onchange = bigPerp.onchange = () => { big.setKinds(bigSpot.checked, bigPerp.checked); draw(true); };
+const keepSel = $("keep") as HTMLSelectElement;
+keepSel.innerHTML = KEEP_CHOICES.map((d) => `<option value="${d}">${d} days</option>`).join("");
+keepSel.value = String(keepDays);
+keepSel.onchange = () => {
+  keepDays = Number(keepSel.value); store.set("tfc-cvd-keep", keepDays);
+  prune(dayOf(Date.now()) - keepDays + 1);
+  save().then(build);
+};
+prune(dayOf(Date.now()) - keepDays + 1);
 const bigLab = $("big-labels") as HTMLInputElement;
 bigLab.checked = big.labels;
 bigLab.onchange = () => { big.labels = bigLab.checked; store.set("tfc-cvd-big-labels", big.labels); draw(true); };
@@ -451,4 +544,3 @@ let tapeOn = store.get("tfc-cvd-tape", innerWidth > 800);
 const tapeShow = () => { $("tape").classList.toggle("hidden", !tapeOn); $("tape-btn").classList.toggle("active", tapeOn); requestAnimationFrame(placeLabels); };
 $("tape-btn").onclick = () => { tapeOn = !tapeOn; store.set("tfc-cvd-tape", tapeOn); tapeShow(); };
 tapeShow();
-addEventListener("pagehide", save);

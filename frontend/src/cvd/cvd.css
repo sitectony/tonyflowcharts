@@ -11,7 +11,7 @@ body { display: flex; flex-direction: column; }
 .group { display: flex; gap: 3px; }
 .field { display: flex; align-items: center; gap: 5px; color: var(--muted); }
 .wrap { position: relative; }
-.popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 250px; box-shadow: 0 8px 24px #0008; }
+.popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; max-height: calc(100vh - 70px); overflow-y: auto; background: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 10px; min-width: 250px; box-shadow: 0 8px 24px #0008; }
 .popover .note { color: var(--muted); font-size: 12px; margin-top: 8px; max-width: 280px; }
 .hidden { display: none !important; }
 .ex-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
@@ -42,3 +42,4 @@ body { display: flex; flex-direction: column; }
 .tp-pos { width: 100%; color: #cfc6b0; font-size: 11px; }
 .ex-row select { margin-left: auto; }
 @media (max-width: 700px) { .main { flex-direction: column; } #tape { width: auto; height: 34%; border-left: 0; border-top: 1px solid var(--line); } }
+.tp-day { padding: 4px 10px; color: var(--muted); font-size: 11px; background: #1b1b1b; }

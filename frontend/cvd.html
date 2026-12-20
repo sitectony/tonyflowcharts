@@ -27,15 +27,17 @@
         <div id="ex-pop" class="popover hidden">
           <div id="ex-list"></div>
           <div class="ex-head">Big orders</div>
-          <label class="ex-row">Show <select id="big-str" title="How big an order must be, compared with that exchange's own orders">
-            <option value="off">off</option><option value="low">more (top 1%)</option><option value="medium">medium (top 0.5%)</option><option value="strong">only the largest (top 0.2%)</option>
-          </select></label>
+          <label class="ex-row">Show <select id="big-filter" title="Which orders are shown: by size in dollars, or against each exchange's own orders"></select></label>
+          <label class="ex-row"><input id="big-spot" type="checkbox" /> <span>spot</span> <input id="big-perp" type="checkbox" style="margin-left:12px" /> <span>futures</span></label>
           <label class="ex-row"><input id="big-labels" type="checkbox" /> <span>labels on whales</span></label>
           <div class="note" id="big-th"></div>
-          <div class="note">Filled circle = spot, ring = futures. Green = bought, purple = sold. Each exchange is measured
-            against its own orders, so a big Coinbase order shows even though Binance trades far more.</div>
-          <div class="note">Binance comes with about two days of history. The other exchanges count from the moment this
-            window is open (kept for 3 days in this browser). Sizes are in the coin, so the panes compare directly.</div>
+          <div class="note">Filled circle = spot, ring = futures. Green = bought, purple = sold. Every order from $100K (and the
+            top 1% of each exchange) is kept, so a new filter applies to the whole history at once.</div>
+          <div class="ex-head">History</div>
+          <label class="ex-row">Keep in this browser <select id="keep"></select></label>
+          <div class="note">Binance comes with about two days of history. The other exchanges count while this window is open,
+            and everything is kept in this browser for the days chosen above. Sizes are in the coin (for 1000PEPE in lots of
+            1000 PEPE), so the panes compare directly.</div>
         </div>
       </div>
     </header>

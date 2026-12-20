@@ -1,112 +1,153 @@
 // Big orders on every exchange of the CVD window.
 //
 // One order = all fills of one side on one exchange within 30 ms (a market order that sweeps the book arrives
-// as several prints). "Big" is measured against that exchange's own orders: 10 BTC is huge on Coinbase spot and
-// ordinary on Binance futures, so each exchange has its own threshold (a high percentile of its recent orders).
+// as several prints). Every order of $100K and more is kept, and so is every order in the top 1% of its own
+// exchange (10 BTC is huge on Coinbase spot and ordinary on Binance futures). What is shown is a filter over the
+// kept orders, so changing it acts at once, on the whole history:
+//   - by size in dollars: from $100K, $250K, $500K, $1M, $5M
+//   - or against each exchange's own orders: top 1% / 0.5% / 0.2%
 // On the price pane: filled circle = spot, ring = futures; green = bought, purple = sold; size grows with the order.
-// Whales get a label; a tape on the right lists them. Hyperliquid whales also show the taker's position and leverage.
+// Whales get a label; a tape on the right lists them. Hyperliquid orders from $500K also show the taker's position.
 
 import type {
   IChartApi, IPrimitivePaneRenderer, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, SeriesType, Time,
 } from "lightweight-charts";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import { hlPosition, type HlPosition, type Trade } from "./feeds";
+import { dayOf, getDays, putDay } from "./db";
 
-export type Strength = "off" | "low" | "medium" | "strong";
-const LEVELS: Record<Exclude<Strength, "off">, [number, number]> = { // [big, whale] percentiles of the exchange's orders
-  low: [0.99, 0.999], medium: [0.995, 0.9995], strong: [0.998, 0.9998],
-};
-const FLOOR_USD = 20_000;   // never smaller than this, whatever the exchange
-const KEEP = 4000;          // recent orders per exchange for its threshold
-const WARM = 300;           // orders needed before an exchange's threshold is trusted
-const KEEP_MS = 3 * 86_400_000;
+/** "usd:100000" (from that many dollars) or "rel:1".."rel:3" (top 1% / 0.5% / 0.2% of the exchange's orders), or "off". */
+export type Filter = string;
+export const FILTERS: [Filter, string][] = [
+  ["usd:100000", "from $100K"], ["usd:250000", "from $250K"], ["usd:500000", "from $500K"],
+  ["usd:1000000", "from $1M"], ["usd:5000000", "from $5M"],
+  ["rel:1", "top 1% of each exchange"], ["rel:2", "top 0.5% of each exchange"], ["rel:3", "top 0.2% of each exchange"],
+  ["off", "off"],
+];
+const REL_BIG = [0.99, 0.995, 0.998];      // percentiles of the exchange's own orders: big at level 1, 2, 3
+const REL_WHALE = [0.999, 0.9995, 0.9998]; // whale at level 1, 2, 3
+const KEEP_USD = 100_000;   // always kept from this size
+const FLOOR_USD = 20_000;   // never kept below this
+const RECENT = 4000;        // recent orders per exchange for its percentiles
+const WARM = 300;           // orders needed before an exchange's percentiles are trusted
+const MAX_KEPT = 200_000;   // in memory
+const HL_POSITION_USD = 500_000;
 
 export interface Big {
-  t: number; src: string; spot: boolean; buy: boolean; q: number; p: number; usd: number; whale: boolean;
+  t: number; src: string; spot: boolean; buy: boolean; q: number; p: number; usd: number;
+  rel: number;   // 0..3: the highest "top %" level this order reached on its exchange
+  wrel: number;  // 0..3: the same for the whale levels
   who?: string; pos?: HlPosition | null;
 }
-interface Group { buy: boolean; t0: number; t: number; q: number; usd: number; who?: string }
+interface Group { buy: boolean; t0: number; q: number; usd: number; who?: string }
 
 export const CODE: Record<string, string> = { bnf: "BN", bns: "BN spot", byf: "BY", bys: "BY spot", okf: "OKX", oks: "OKX spot", cb: "CB", hl: "HL" };
 const BUY = "102,228,102", SELL = "185,150,217";
 
 export const fmtUsd = (v: number) => "$" + (v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : (v / 1e3).toFixed(0) + "K");
-const fmtQ = (v: number) => v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+const fmtQ = (v: number) => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e4 ? (v / 1e3).toFixed(1) + "K" : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
 
-const store = {
+const ls = {
   get<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d; } catch { return d; } },
   set(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or blocked */ } },
 };
 
 class Venue {
-  recent: number[] = [];      // notional of recent orders, a ring
+  recent: number[] = [];
   at = 0;
-  q: [number, number] | null; // [big, whale] thresholds in USD
+  big: number[] | null;    // USD thresholds of levels 1..3
+  whale: number[] | null;
   pending: Group | null = null;
   sinceSort = 0;
-  constructor(public id: string, public spot: boolean, saved: [number, number] | null) { this.q = saved; }
-  push(usd: number, lv: [number, number]) {
-    if (this.recent.length < KEEP) this.recent.push(usd); else { this.recent[this.at] = usd; this.at = (this.at + 1) % KEEP; }
-    if (++this.sinceSort >= 200 || (!this.q && this.recent.length >= WARM)) {
+  constructor(public id: string, public spot: boolean, saved: { big: number[]; whale: number[] } | null) {
+    this.big = saved?.big ?? null; this.whale = saved?.whale ?? null;
+  }
+  push(usd: number) {
+    if (this.recent.length < RECENT) this.recent.push(usd); else { this.recent[this.at] = usd; this.at = (this.at + 1) % RECENT; }
+    if (++this.sinceSort >= 200 || (!this.big && this.recent.length >= WARM)) {
       this.sinceSort = 0;
       if (this.recent.length >= WARM) {
         const s = [...this.recent].sort((a, b) => a - b);
         const at = (f: number) => s[Math.min(s.length - 1, Math.floor(f * s.length))];
-        this.q = [at(lv[0]), at(lv[1])];
+        this.big = REL_BIG.map(at); this.whale = REL_WHALE.map(at);
       }
     }
   }
+  level(usd: number, q: number[] | null) { let l = 0; if (q) for (let i = 0; i < 3; i++) if (usd >= Math.max(FLOOR_USD, q[i])) l = i + 1; return l; }
 }
 
 export class BigTrades {
-  strength: Strength;
+  filter: Filter;
   labels: boolean;
-  list: Big[] = [];
+  spot = true;
+  perp = true;
+  list: Big[] = [];             // time-sorted
   private venues = new Map<string, Venue>();
   private symbol = "";
   private coin = "";
   private timer = 0;
+  private dirty = new Set<number>();
   onChange: () => void = () => {};
 
   constructor() {
-    this.strength = store.get("tfc-cvd-big", "medium" as Strength);
-    this.labels = store.get("tfc-cvd-big-labels", true);
+    const old = ls.get<string>("tfc-cvd-big", "");
+    this.filter = ls.get<string>("tfc-cvd-big-filter", old === "off" ? "off" : "usd:100000");
+    this.labels = ls.get("tfc-cvd-big-labels", true);
+    this.spot = ls.get("tfc-cvd-big-spot", true);
+    this.perp = ls.get("tfc-cvd-big-perp", true);
     this.timer = window.setInterval(() => this.flushOld(), 100);
   }
 
-  setSymbol(symbol: string, coin: string) {
-    this.save();
+  /** Load the kept orders of the last `days` days. */
+  async setSymbol(symbol: string, coin: string, days: number) {
+    await this.save();
     this.symbol = symbol; this.coin = coin;
     this.venues.clear();
-    const old = Date.now() - KEEP_MS;
-    this.list = store.get<Big[]>(`tfc-cvd-bigs-${symbol}`, []).filter((b) => b.t >= old);
+    this.list = [];
+    this.dirty.clear();
+    try { localStorage.removeItem(`tfc-cvd-bigs-${symbol}`); } catch { /* older versions kept 3 days there */ }
+    const chunks = await getDays<Big>(symbol, "big", dayOf(Date.now()) - days + 1);
+    if (symbol !== this.symbol) return;
+    const loaded = chunks.flat();
+    this.list = loaded.concat(this.list).sort((a, b) => a.t - b.t);
+    this.onChange();
   }
 
-  setStrength(s: Strength) {
-    this.strength = s; store.set("tfc-cvd-big", s);
-    for (const v of this.venues.values()) { v.q = null; v.sinceSort = 1e9; } // thresholds come again from the recent orders
-    this.onChange();
+  setFilter(f: Filter) { this.filter = f; ls.set("tfc-cvd-big-filter", f); this.onChange(); }
+  setKinds(spot: boolean, perp: boolean) { this.spot = spot; this.perp = perp; ls.set("tfc-cvd-big-spot", spot); ls.set("tfc-cvd-big-perp", perp); this.onChange(); }
+
+  /** Does the current filter show this order (1), as a whale (2), or not (0)? */
+  shows(b: Big): 0 | 1 | 2 {
+    if (this.filter === "off" || (b.spot ? !this.spot : !this.perp)) return 0;
+    const [kind, v] = this.filter.split(":");
+    if (kind === "usd") {
+      const min = Number(v);
+      if (b.usd < min) return 0;
+      return b.usd >= Math.max(min * 5, 1_000_000) ? 2 : 1;
+    }
+    const lv = Number(v);
+    if ((b.rel ?? 0) < lv) return 0;
+    return (b.wrel ?? 0) >= lv ? 2 : 1;
   }
 
   private venue(id: string, spot: boolean) {
     let v = this.venues.get(id);
     if (!v) {
-      v = new Venue(id, spot, store.get<[number, number] | null>(`tfc-cvd-q-${this.symbol}-${id}-${this.strength}`, null));
+      v = new Venue(id, spot, ls.get(`tfc-cvd-q2-${this.symbol}-${id}`, null));
       this.venues.set(id, v);
     }
     return v;
   }
 
   feed(id: string, spot: boolean, trades: Trade[]) {
-    if (this.strength === "off") return;
     const v = this.venue(id, spot);
     for (const t of trades) {
       const usd = t.q * t.p;
       if (!(usd > 0)) continue;
       const g = v.pending;
-      if (g && g.buy === t.buy && t.t - g.t0 <= 30) { g.q += t.q; g.usd += usd; g.t = t.t; g.who ??= t.who; continue; }
+      if (g && g.buy === t.buy && t.t - g.t0 <= 30) { g.q += t.q; g.usd += usd; g.who ??= t.who; continue; }
       if (g) this.close(v);
-      v.pending = { buy: t.buy, t0: t.t, t: t.t, q: t.q, usd, who: t.who };
+      v.pending = { buy: t.buy, t0: t.t, q: t.q, usd, who: t.who };
     }
   }
 
@@ -118,29 +159,50 @@ export class BigTrades {
   private close(v: Venue) {
     const g = v.pending!;
     v.pending = null;
-    if (this.strength === "off") return;
-    v.push(g.usd, LEVELS[this.strength]);
-    if (!v.q || g.usd < Math.max(FLOOR_USD, v.q[0])) return;
-    const b: Big = { t: g.t0, src: v.id, spot: v.spot, buy: g.buy, q: g.q, p: g.usd / g.q, usd: g.usd, whale: g.usd >= Math.max(FLOOR_USD * 5, v.q[1]) };
+    v.push(g.usd);
+    const rel = v.level(g.usd, v.big), wrel = v.level(g.usd, v.whale);
+    if (g.usd < FLOOR_USD || (g.usd < KEEP_USD && rel === 0)) return;
+    const b: Big = { t: g.t0, src: v.id, spot: v.spot, buy: g.buy, q: g.q, p: g.usd / g.q, usd: g.usd, rel, wrel };
     if (v.id === "hl" && g.who) b.who = g.who;
-    this.list.push(b);
-    if (this.list.length > 3000) this.list.splice(0, this.list.length - 3000);
-    if (b.whale && b.who) {
-      hlPosition(b.who, this.coin).then((p) => { b.pos = p; this.onChange(); }).catch(() => { b.pos = null; });
+    const last = this.list[this.list.length - 1];
+    if (!last || last.t <= b.t) this.list.push(b);
+    else { let i = this.list.length; while (i > 0 && this.list[i - 1].t > b.t) i--; this.list.splice(i, 0, b); }
+    if (this.list.length > MAX_KEPT) this.list.splice(0, this.list.length - MAX_KEPT);
+    this.dirty.add(dayOf(b.t));
+    if (b.who && b.usd >= HL_POSITION_USD) {
+      hlPosition(b.who, this.coin).then((p) => { b.pos = p; this.dirty.add(dayOf(b.t)); this.onChange(); }).catch(() => { b.pos = null; });
     }
-    this.onChange();
+    if (this.shows(b)) this.onChange();
   }
 
-  save() {
+  async save() {
     if (!this.symbol) return;
-    const old = Date.now() - KEEP_MS;
-    store.set(`tfc-cvd-bigs-${this.symbol}`, this.list.filter((b) => b.t >= old));
-    if (this.strength !== "off") for (const v of this.venues.values()) if (v.q) store.set(`tfc-cvd-q-${this.symbol}-${v.id}-${this.strength}`, v.q);
+    const sym = this.symbol;
+    for (const v of this.venues.values()) if (v.big && v.whale) ls.set(`tfc-cvd-q2-${sym}-${v.id}`, { big: v.big, whale: v.whale });
+    const days = [...this.dirty];
+    this.dirty.clear();
+    for (const d of days) {
+      const lo = d * 86_400_000, hi = lo + 86_400_000;
+      await putDay(sym, "big", d, this.list.filter((b) => b.t >= lo && b.t < hi));
+    }
   }
 
-  /** Largest order of each exchange's threshold, for the menu: "BN ≥ $240K". */
+  /** The exchanges' own thresholds for the chosen "top %" level, for the menu. */
   thresholds(): string {
-    return [...this.venues.values()].filter((v) => v.q).map((v) => `${CODE[v.id]} ≥ ${fmtUsd(Math.max(FLOOR_USD, v.q![0]))}`).join(" · ");
+    const [kind, v] = this.filter.split(":");
+    if (kind !== "rel") return "";
+    const i = Number(v) - 1;
+    return [...this.venues.values()].filter((x) => x.big).map((x) => `${CODE[x.id]} ≥ ${fmtUsd(Math.max(FLOOR_USD, x.big![i]))}`).join(" · ");
+  }
+
+  /** Orders between two times (binary search on the time-sorted list). */
+  between(from: number, to: number): Big[] {
+    const l = this.list;
+    let lo = 0, hi = l.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (l[m].t < from) lo = m + 1; else hi = m; }
+    const out: Big[] = [];
+    for (let i = lo; i < l.length && l[i].t <= to; i++) out.push(l[i]);
+    return out;
   }
 
   destroy() { window.clearInterval(this.timer); }
@@ -150,7 +212,7 @@ export class BigTrades {
 export class BigPrimitive implements ISeriesPrimitive<Time> {
   private view: BigView;
   constructor(public big: BigTrades, public chart: IChartApi, public series: ISeriesApi<SeriesType, Time>,
-    public timeOf: (ms: number) => Time) {
+    public timeOf: (ms: number) => Time, public msOf: (t: number) => number) {
     this.view = new BigView(this);
   }
   paneViews() { return [this.view]; }
@@ -164,40 +226,39 @@ class BigView implements IPrimitivePaneView {
     const p = this.p;
     return {
       draw(target: CanvasRenderingTarget2D) {
-        if (p.big.strength === "off") return;
+        if (p.big.filter === "off") return;
         target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
           const ts = p.chart.timeScale();
           const range = ts.getVisibleRange();
           if (!range) return;
-          const from = Number(range.from), to = Number(range.to);
-          const items = p.big.list;
-          // the smallest bubbles first, so the biggest stay on top
-          const vis: [number, number, Big][] = [];
+          const items = p.big.between(p.msOf(Number(range.from)) - 3_600_000, p.msOf(Number(range.to)) + 3_600_000);
+          let vis: [number, number, Big, boolean][] = [];
           for (const b of items) {
-            const t = Number(p.timeOf(b.t));
-            if (t < from - 3600 || t > to + 3600) continue;
+            const s = p.big.shows(b);
+            if (!s) continue;
             const x = ts.timeToCoordinate(p.timeOf(b.t));
             const y = p.series.priceToCoordinate(b.p);
             if (x === null || y === null || x < -30 || x > mediaSize.width + 30) continue;
-            vis.push([x, y, b]);
+            vis.push([x, y, b, s === 2]);
           }
-          vis.sort((a, b) => a[2].usd - b[2].usd);
+          if (vis.length > 3000) vis = vis.sort((a, b) => b[2].usd - a[2].usd).slice(0, 3000); // the largest when there are too many
+          vis.sort((a, b) => a[2].usd - b[2].usd); // the biggest drawn last, on top
           const top = vis.length ? vis[vis.length - 1][2].usd : 1;
           ctx.font = "600 11px Onest, Inter, system-ui, sans-serif";
           ctx.textBaseline = "middle";
-          for (const [x, y, b] of vis) {
+          for (const [x, y, b, whale] of vis) {
             const r = Math.max(3.5, Math.min(26, 26 * Math.sqrt(b.usd / top)));
             const c = b.buy ? BUY : SELL;
             ctx.beginPath();
             ctx.arc(x, y, r, 0, Math.PI * 2);
             if (b.spot) {
-              ctx.fillStyle = `rgba(${c},${b.whale ? 0.75 : 0.45})`; ctx.fill();
+              ctx.fillStyle = `rgba(${c},${whale ? 0.75 : 0.45})`; ctx.fill();
               ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${c},0.95)`; ctx.stroke();
             } else {
               ctx.fillStyle = `rgba(${c},0.10)`; ctx.fill();
-              ctx.lineWidth = b.whale ? 2.5 : 1.6; ctx.strokeStyle = `rgba(${c},${b.whale ? 1 : 0.85})`; ctx.stroke();
+              ctx.lineWidth = whale ? 2.5 : 1.6; ctx.strokeStyle = `rgba(${c},${whale ? 1 : 0.85})`; ctx.stroke();
             }
-            if (b.whale && p.big.labels) {
+            if (whale && p.big.labels) {
               const txt = `${CODE[b.src]} ${fmtUsd(b.usd)}`;
               const w = ctx.measureText(txt).width;
               const lx = x + r + 4 + w + 4 > mediaSize.width ? x - r - 4 - w : x + r + 4; // left of the bubble near the edge
@@ -214,20 +275,29 @@ class BigView implements IPrimitivePaneView {
 }
 
 // ------------------------------------------------------------------ the tape
-export function tapeHtml(list: Big[], coin: string, fmtTime: (ms: number) => string): string {
-  const rows = list.slice(-60).reverse();
-  if (!rows.length) return `<div class="tape-empty">Big orders appear here. Each exchange first needs a few hundred orders to know what "big" means for it.</div>`;
-  return rows.map((b) => {
+export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => string): string {
+  if (big.filter === "off") return `<div class="tape-empty">Big orders are switched off (Exchanges menu).</div>`;
+  const rows: [Big, boolean][] = [];
+  for (let i = big.list.length - 1; i >= 0 && rows.length < 80; i--) {
+    const s = big.shows(big.list[i]);
+    if (s) rows.push([big.list[i], s === 2]);
+  }
+  if (!rows.length) return `<div class="tape-empty">No orders of this size yet. Lower the filter in Exchanges → Big orders.</div>`;
+  let lastDay = "";
+  return rows.map(([b, whale]) => {
     let pos = "";
     if (b.pos && b.pos.size !== 0) {
       const side = b.pos.size > 0 ? "long" : "short";
       pos = `<div class="tp-pos">${side} ${fmtQ(Math.abs(b.pos.size))} ${coin} · ${b.pos.lev}x ${b.pos.levType === "isolated" ? "isolated" : "cross"}` +
-        ` · entry ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · liq. ${Math.round(b.pos.liq).toLocaleString("en-US")}` : ""}</div>`;
+        ` · entry ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · liq. ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}</div>`;
     } else if (b.pos && b.pos.size === 0) {
       pos = `<div class="tp-pos">position closed by this order</div>`;
     }
     const link = b.who ? ` <a href="https://hypurrscan.io/address/${b.who}" target="_blank" rel="noopener">${b.who.slice(0, 6)}…</a>` : "";
-    return `<div class="tp ${b.whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
+    const day = new Date(b.t).toISOString().slice(0, 10);
+    const sep = day !== lastDay && lastDay ? `<div class="tp-day">${day}</div>` : "";
+    lastDay = day;
+    return sep + `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
       `<span class="tp-x">${CODE[b.src]}</span><b class="${b.buy ? "up" : "down"}">${b.buy ? "BUY" : "SELL"}</b>` +
       `<span class="tp-q">${fmtQ(b.q)}</span><span class="tp-u">${fmtUsd(b.usd)}</span>${link}${pos}</div>`;
   }).join("");

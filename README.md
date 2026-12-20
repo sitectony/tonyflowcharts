@@ -494,16 +494,21 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
 
 - The window follows the symbol chosen in the main chart (untick *follow chart* to keep its own).
 - Binance comes with about two days of history (1-minute klines, taker buy volume). The other exchanges have no public
-  history of the taker side, so they count from the moment the window is open; what was counted is kept for 3 days
-  in the browser and comes back next time.
+  history of the taker side, so they count while the window is open; what was counted is kept in the browser
+  (see History below) and comes back next time.
 - **Open interest** in the same window (section *Open interest* in *Exchanges*): Binance (with ~40 hours of 5-minute
   history), Bybit, OKX and Hyperliquid, each in coins, and **OI all futures** (their sum, from the moment all live
   ones have a value). The legend shows the change over the bar in %.
 - **Big orders** of every exchange: bubbles on the price pane (filled = spot, ring = futures, green = bought,
   purple = sold, size = the order in dollars) and a **Tape** on the right. One order = the fills of one side within 30 ms.
-  Each exchange is measured against its own recent orders (top 1% / 0.5% / 0.2%, at least $20K), so a big Coinbase spot
-  order shows even though Binance trades far more. The largest ("whales") get a label. For a Hyperliquid whale the tape
-  also shows the taker's position in that coin, its leverage, entry and liquidation price, with a link to the address.
+  Filter in *Exchanges → Big orders*: by size (from $100K, $250K, $500K, $1M, $5M) or against each exchange's own
+  orders (top 1% / 0.5% / 0.2%), spot and/or futures. Every order from $100K, and the top 1% of each exchange, is kept,
+  so a new filter applies to the whole history at once. For a Hyperliquid order from $500K the tape also shows the
+  taker's position in that coin, its leverage, entry and liquidation price, with a link to the address.
+- **History** is kept in the browser's own database (IndexedDB) for 3, 7, 14 or 30 days (*Exchanges → History*),
+  for every exchange, open interest, price and big orders.
+- **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,
+  Hyperliquid trades it as kPEPE.
 - CVD starts from zero at 00:00 UTC, or never (*Reset*).
 - LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
 - An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps
