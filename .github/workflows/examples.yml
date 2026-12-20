@@ -1,8 +1,8 @@
-name: research-examples
+name: research-examples2
 on:
   push:
     branches: [research]
-    paths: [research/examples.py, .github/workflows/examples.yml]
+    paths: [research/examples2.py, .github/workflows/examples.yml]
   workflow_dispatch:
 permissions:
   contents: write
@@ -23,11 +23,11 @@ jobs:
           path: data/BTCUSDT
           run-id: 50153657954
           github-token: ${{ github.token }}
-      - run: python research/examples.py data/BTCUSDT examples
+      - run: python research/examples2.py data/BTCUSDT examples 40
       - name: publish
         run: |
           cd examples
-          git init -q -b research-examples
+          git init -q -b research-examples2
           git config user.name github-actions; git config user.email github-actions@github.com
           git add -A && git commit -qm "examples ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-examples
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-examples2
