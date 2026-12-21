@@ -45,7 +45,13 @@ export interface Wall {
   end: End | null;
   heldAt: number | null;                  // time it first held a hit
 }
-export interface Absorb { t: number; src: string; spot: boolean; bid: boolean; price: number; q: number; usd: number; oi: number | null; wall: number }
+export interface Absorb {
+  t: number; src: string; spot: boolean; bid: boolean; price: number; q: number; usd: number; oi: number | null; wall: number;
+  // did the price react? ok: it moved 0.15% away from the level (the absorption worked); fail: it went through;
+  // stall: neither within 15 minutes (no reaction: not a reason to enter)
+  status?: "wait" | "ok" | "fail" | "stall"; tDone?: number;
+}
+const CONFIRM = 0.0015, BREAK = 0.0005, STALL_MS = 15 * 60_000;
 interface Rep { held: number; eaten: number; pulled: number }
 
 const CODE: Record<string, string> = { bnf: "BN", bns: "BN", byf: "BY", okf: "OKX", hl: "HL" };
@@ -95,6 +101,7 @@ export class Walls {
   private recentEnds: Wall[] = [];
   onChange: () => void = () => {};
   onAbsorb: (a: Absorb) => void = () => {};
+  onAbsorbDone: (a: Absorb) => void = () => {};
   onPulled: (w: Wall, mid: number) => void = () => {};
   /** % change of that exchange's open interest over the last 3 minutes (from the OI panes), or null */
   oiChange: (src: string) => number | null = () => null;
@@ -266,6 +273,7 @@ export class Walls {
         }
       }
     }
+    this.confirm(mid0, now);
     this.onChange();
   }
 
@@ -280,10 +288,26 @@ export class Walls {
     this.lastAbsorb.set(w.id, now);
     w.heldAt ??= now;
     w.absorbed = Math.max(w.absorbed, q); // (hits counted before it became a wall too)
-    const a: Absorb = { t: now, src: w.src, spot: w.spot, bid: w.bid, price: w.price, q, usd, oi: w.spot ? this.oiChange("all") : this.oiChange(w.src), wall: w.id };
+    const a: Absorb = { t: now, src: w.src, spot: w.spot, bid: w.bid, price: w.price, q, usd, oi: w.spot ? this.oiChange("all") : this.oiChange(w.src), wall: w.id, status: "wait" };
     this.absorbs.push(a);
+    if (this.absorbs.length > 20_000) this.absorbs.splice(0, this.absorbs.length - 20_000);
     this.dirtyDays.add(dayOf(now));
     this.onAbsorb(a);
+  }
+
+  /** After an absorption: did the price move away from the level (ok), go through it (fail), or do neither (stall)? */
+  private confirm(mid: number, now: number) {
+    for (let i = this.absorbs.length - 1; i >= 0; i--) {
+      const a = this.absorbs[i];
+      if (now - a.t > STALL_MS + 60_000) break;
+      if (a.status !== "wait") continue;
+      const away = a.bid ? mid / a.price - 1 : 1 - mid / a.price;
+      let st: Absorb["status"] = "wait";
+      if (away >= CONFIRM) st = "ok";
+      else if (away <= -BREAK) st = "fail";
+      else if (now - a.t >= STALL_MS) st = "stall";
+      if (st !== "wait") { a.status = st; a.tDone = now; this.dirtyDays.add(dayOf(a.t)); this.onAbsorbDone(a); }
+    }
   }
 
   private finish(key: string, w: Wall, v: Venue, mid: number, now: number) {
@@ -365,7 +389,7 @@ export class Walls {
     const abs = this.absorbs.filter((a) => this.on.includes(a.src)).slice(-12).reverse().map((a) =>
       `<div class="ab ${a.bid ? "b" : "a"}"><span class="tp-t">${clock(a.t)}</span><span class="tp-x">${CODE[a.src]} <i class="mk ${a.spot ? "s" : "f"}">${a.spot ? "S" : "F"}</i></span>` +
       `<b class="${a.bid ? "up" : "down"}">${t(a.bid ? "bid absorbed" : "ask absorbed")}</b> <span>${fmtQ(a.q)} ${coin}</span> <span class="tp-u">${fmtUsd(a.usd)}</span>` +
-      `<div class="wn">@ ${a.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}${a.oi === null ? "" : a.oi > 0.02 ? ` · ${t("OI +{x}%: new positions against it", { x: a.oi.toFixed(2) })}` : a.oi < -0.02 ? ` · ${t("OI {x}%: positions closing (take-profits)", { x: a.oi.toFixed(2) })}` : ` · ${t("OI flat")}`}</div></div>`).join("");
+      `<div class="wn"><b class="${a.status === "ok" ? "up" : a.status === "wait" || !a.status ? "" : "down"}">${t(a.status === "ok" ? "✓ price moved away" : a.status === "fail" ? "✗ price went through" : a.status === "stall" ? "✗ no reaction in 15 min" : "waiting for a reaction…")}</b> · @ ${a.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}${a.oi === null ? "" : a.oi > 0.02 ? ` · ${t("OI +{x}%: new positions against it", { x: a.oi.toFixed(2) })}` : a.oi < -0.02 ? ` · ${t("OI {x}%: positions closing (take-profits)", { x: a.oi.toFixed(2) })}` : ` · ${t("OI flat")}`}</div></div>`).join("");
     return `<div class="wstat">${status}</div>` +
       (asks.length ? asks.map(row).join("") : `<div class="tape-empty">${t("No big asks within 1.5%.")}</div>`) +
       `<div class="wmid">${mid ? mid.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "…"}</div>` +
@@ -460,11 +484,16 @@ class WallsView implements IPrimitivePaneView {
             if (a.t < from || a.t > to || !W.on.includes(a.src)) continue;
             const x = xOf(a.t), y = p.series.priceToCoordinate(a.price);
             if (x === null || y === null) continue;
-            const c = a.bid ? BUY : SELL;
-            ctx.fillStyle = `rgb(${c})`;
-            ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill();
-            // which wall, how much it took, what the open interest did
-            const txt = `${tag(a.src, a.spot)} ${t("took {q}", { q: fmtQ(a.q) })}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
+            const bad = a.status === "fail" || a.status === "stall";
+            const c = bad ? "150,150,150" : a.bid ? BUY : SELL;
+            // filled: the price reacted (✓); hollow: still waiting; grey: it did not (✗)
+            const s6 = 6 * ui.scale;
+            ctx.beginPath(); ctx.moveTo(x, y - s6); ctx.lineTo(x + s6, y); ctx.lineTo(x, y + s6); ctx.lineTo(x - s6, y); ctx.closePath();
+            if (a.status === "ok") { ctx.fillStyle = `rgb(${c})`; ctx.fill(); }
+            else { ctx.lineWidth = 1.6; ctx.strokeStyle = `rgb(${c})`; ctx.stroke(); }
+            // which wall, how much it took, what the open interest did, and whether the price reacted
+            const mark = a.status === "ok" ? " ✓" : bad ? " ✗" : "";
+            const txt = `${tag(a.src, a.spot)} ${t("took {q}", { q: fmtQ(a.q) })}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}${mark}`;
             ctx.fillStyle = "rgba(20,20,20,0.85)";
             const tw = ctx.measureText(txt).width + 6;
             ctx.fillRect(x + 8, y - 6 * ui.scale, tw, 12 * ui.scale);

@@ -1,6 +1,7 @@
 import { WallsPrimitive, type WallsData } from "./cvd/walls";
 import { langSwitch, translatePage } from "./i18n";
 import { initJournal } from "./journal";
+import { initLevels } from "./levels";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -2330,6 +2331,9 @@ init();
   setInterval(sync, 2000);
   sync();
 }
+
+// ------------------------------------------------------------------ multi-day levels (TonyFlowCharts)
+initLevels([candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType>[], () => (document.getElementById("symbol") as HTMLSelectElement).value);
 
 // ------------------------------------------------------------------ trade journal (TonyFlowCharts)
 initJournal(chart, () => (document.getElementById("symbol") as HTMLSelectElement).value,

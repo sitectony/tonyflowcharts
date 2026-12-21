@@ -14,6 +14,7 @@ const UK = `
 <p>Як закінчилась: <b>✕</b> і пунктир — <b>зняли</b> без угод, коли ціна була поруч (фейк); <b>●</b> — <b>з'їли</b> угодами (рівень пробитий); <b>→</b> — <b>переставили</b> поруч; <code>втрималась 155</code> — прийняла 155 монет ринком і стоїть.</p>
 <h3>Поглинання ◆</h3>
 <p>Стінка прийняла великий удар, а ціна не пройшла: <code>BN S взяла 68.5 · OI−</code>. <b>OI+</b> — проти неї відкривали нові позиції (вони в пастці, паливо для руху в інший бік). <b>OI−</b> — це закривались позиції (тейк-профіти, ліквідації): продавці/покупці вигорають. Для спотових стінок береться OI усіх ф'ючерсів.</p>
+<p>Далі ромб показує, <b>чи відреагувала ціна</b>: порожній — ще чекаємо; <b>заповнений ✓</b> — ціна відійшла від рівня на 0,15% (поглинання спрацювало); <b>сірий ✗</b> — ціна пройшла крізь рівень або 15 хв нічого не відбувалось. Поглинання без реакції — не привід заходити.</p>
 <h3>Hyperliquid</h3>
 <p>Для великих ордерів Hyperliquid стрічка показує, що ордер зробив з позицією трейдера: <b>відкрив, додав, скоротив, закрив, перевернувся</b>, і позицію після: розмір, плече, вхід, ціна ліквідації, посилання на адресу.</p>
 <h3>Вкладка «Стінки»</h3>
@@ -33,6 +34,7 @@ const EN = `
 <p>How it ended: <b>✕</b> and dashes = <b>pulled</b> without trades with the price near (fake); <b>●</b> = <b>eaten</b> by trades (the level broke); <b>→</b> = <b>moved</b> close by; <code>held 155</code> = it took 155 coins of market orders and stayed.</p>
 <h3>Absorption ◆</h3>
 <p>A wall took a big hit and the price did not go through: <code>BN S took 68.5 · OI−</code>. <b>OI+</b>: new positions were opened against it (trapped: fuel for the other way). <b>OI−</b>: positions were closing (take-profits, liquidations): the pressure is running out. Spot walls use the open interest of all futures.</p>
+<p>Then the diamond shows <b>whether the price reacted</b>: hollow = still waiting; <b>filled ✓</b> = the price moved 0.15% away from the level (the absorption worked); <b>grey ✗</b> = the price went through, or nothing happened for 15 min. An absorption without a reaction is not a reason to enter.</p>
 <h3>Hyperliquid</h3>
 <p>For big Hyperliquid orders the tape says what the order did to the trader's position: <b>opened, added to, cut, closed, flipped</b>, and the position after it: size, leverage, entry, liquidation price, with a link to the address.</p>
 <h3>Walls tab</h3>

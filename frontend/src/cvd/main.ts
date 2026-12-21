@@ -129,6 +129,7 @@ const alerts = new CvdAlerts();
 big.onStreak = (s) => alerts.streak(s);
 big.onWhale = (b) => { const pt = positionText(b, unit(base()).coin); if (pt) alerts.whale(b, pt.what); };
 walls.onAbsorb = (a) => alerts.absorb(a);
+walls.onAbsorbDone = (a) => alerts.absorb(a, true);
 walls.onPulled = (w, mid) => alerts.pulled(w, mid);
 let tapeDirty = true;
 big.onChange = () => { tapeDirty = true; };
@@ -678,6 +679,7 @@ $("clear-btn").onclick = clearWalls;
     `<label class="ex-row"><input type="checkbox" id="al-streak" ${ap.streak ? "checked" : ""}> <span>${t("streaks from")}</span> <select id="al-streak-usd">${usdSel([1e6, 2e6, 5e6, 10e6, 25e6], ap.streakUsd)}</select></label>` +
     `<label class="ex-row" style="padding-left:24px"><input type="checkbox" id="al-streak-spot" ${ap.streakSpot ? "checked" : ""}> <span>${t("spot only")}</span></label>` +
     `<label class="ex-row"><input type="checkbox" id="al-absorb" ${ap.absorb ? "checked" : ""}> <span>${t("absorption")}</span> <select id="al-absorb-oi"><option value="any">${t("any OI")}</option><option value="up" ${ap.absorbOiUp ? "selected" : ""}>${t("only OI+ (trapped)")}</option></select></label>` +
+    `<label class="ex-row" style="padding-left:24px"><select id="al-absorb-when"><option value="ok">${t("after the price reacts (✓)")}</option><option value="now" ${ap.absorbConfirmed ? "" : "selected"}>${t("at once")}</option></select></label>` +
     `<label class="ex-row"><input type="checkbox" id="al-pulled" ${ap.pulled ? "checked" : ""}> <span>${t("wall pulled near the price, from")}</span> <select id="al-pulled-usd">${usdSel([1e6, 3e6, 5e6, 10e6], ap.pulledUsd)}</select></label>` +
     `<label class="ex-row"><input type="checkbox" id="al-whale" ${ap.whale ? "checked" : ""}> <span>${t("Hyperliquid whale from")}</span> <select id="al-whale-usd">${usdSel([2e6, 5e6, 10e6, 25e6], ap.whaleUsd)}</select></label>`;
   $("cvd-alerts").addEventListener("change", () => {
@@ -685,6 +687,7 @@ $("clear-btn").onclick = clearWalls;
     Object.assign(alerts.prefs, {
       streak: c("al-streak"), streakUsd: n("al-streak-usd"), streakSpot: c("al-streak-spot"),
       absorb: c("al-absorb"), absorbOiUp: ($("al-absorb-oi") as HTMLSelectElement).value === "up",
+      absorbConfirmed: ($("al-absorb-when") as HTMLSelectElement).value === "ok",
       pulled: c("al-pulled"), pulledUsd: n("al-pulled-usd"), whale: c("al-whale"), whaleUsd: n("al-whale-usd"),
     });
     alerts.save();

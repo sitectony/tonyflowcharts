@@ -4,6 +4,7 @@
 
 import type { IChartApi } from "lightweight-charts";
 import { t } from "./i18n";
+import { REST } from "./web/binance";
 
 export interface Trade {
   id: number; time: number; symbol: string; side: "long" | "short";
@@ -11,6 +12,34 @@ export interface Trade {
   r: number | null;            // result in R: from exit, or typed in
   setup: string; mood: string; note: string;
   img: string | null;          // a JPEG as a data URL
+  exitTime?: number;           // when the exit was written in
+  mfe?: number | null;         // the most the price went your way during the trade, in R
+  after?: number | null;       // how much further it went your way in the 2 hours after the exit, in R
+  afterFinal?: boolean;        // (the 2 hours are over: no need to look again)
+}
+
+/** From Binance 1-minute candles: the best price for the trade during it, and in the 2 hours after the exit. */
+async function afterExit(x: Trade): Promise<boolean> {
+  if (x.afterFinal || x.entry === null || x.stop === null || x.exit === null || !x.exitTime || !/USDT$/.test(x.symbol)) return false;
+  const risk = Math.abs(x.entry - x.stop);
+  if (!risk) return false;
+  const end = Math.min(Date.now(), x.exitTime + 2 * 3_600_000);
+  try {
+    const r = await fetch(`${REST}/fapi/v1/klines?symbol=${x.symbol}&interval=1m&startTime=${x.time - 60_000}&endTime=${end}&limit=1500`);
+    if (!r.ok) return false;
+    const k: string[][] = await r.json();
+    const d = x.side === "long" ? 1 : -1;
+    let inTrade = -Infinity, later = -Infinity;
+    for (const c of k) {
+      const tt = Number(c[0]), best = d > 0 ? Number(c[2]) : Number(c[3]);
+      if (tt <= x.exitTime) inTrade = Math.max(inTrade, (d * (best - x.entry)) / risk);
+      if (tt + 60_000 > x.exitTime) later = Math.max(later, (d * (best - x.exit)) / risk);
+    }
+    x.mfe = Number.isFinite(inTrade) ? inTrade : null;
+    x.after = Number.isFinite(later) ? Math.max(0, later) : null;
+    x.afterFinal = end >= x.exitTime + 2 * 3_600_000;
+    return true;
+  } catch { return false; }
 }
 
 const DB = "tonyflowcharts-journal", ST = "trades";
@@ -64,8 +93,13 @@ export function initJournal(chart: IChartApi, symbol: () => string, price: () =>
     try { return chart.takeScreenshot().toDataURL("image/jpeg", 0.8); } catch { return null; }
   };
 
-  async function list() {
+  async function list(again = true) {
     const trades = await all();
+    // how far the price went after each exit (once the 2 hours are over, it is kept)
+    if (again) {
+      const todo = trades.filter((x) => !x.afterFinal && x.exit !== null && x.exitTime);
+      if (todo.length) Promise.all(todo.map(async (x) => { if (await afterExit(x)) await put(x); })).then(() => list(false));
+    }
     const done = trades.filter((x) => x.r !== null);
     const wins = done.filter((x) => x.r! > 0).length;
     const sum = done.reduce((s, x) => s + x.r!, 0);
@@ -89,6 +123,12 @@ export function initJournal(chart: IChartApi, symbol: () => string, price: () =>
         <div><span>${t("Win rate")}</span><b>${done.length ? Math.round((100 * wins) / done.length) + "%" : "—"}</b></div>
         <div><span>${t("Average")}</span><b class="${sum >= 0 ? "up" : "down"}">${done.length ? fmtR(sum / done.length) : "—"}</b></div>
         <div><span>${t("Total")}</span><b class="${sum >= 0 ? "up" : "down"}">${done.length ? fmtR(sum) : "—"}</b></div>
+        ${(() => {
+          const wins = done.filter((x) => x.r! > 0 && typeof x.after === "number");
+          if (!wins.length) return "";
+          const avg = wins.reduce((a, x) => a + x.after!, 0) / wins.length;
+          return `<div title="${t("After your winning exits, the price went on this far your way within 2 hours (on average)")}"><span>${t("Left after the exit")}</span><b>${fmtR(avg)}</b></div>`;
+        })()}
       </div>
       ${setups ? `<h3>${t("By setup")}</h3><table class="jr-t"><tr><th>${t("Setup")}</th><th>${t("Trades")}</th><th>${t("Win rate")}</th><th>${t("Average")}</th></tr>${setups}</table>` : ""}
       ${moodRows ? `<h3>${t("By how you felt")}</h3><table class="jr-t"><tr><th>${t("State")}</th><th>${t("Trades")}</th><th>${t("Average")}</th></tr>${moodRows}</table>` : ""}
@@ -96,7 +136,9 @@ export function initJournal(chart: IChartApi, symbol: () => string, price: () =>
       ${trades.length ? trades.map((x) => `<div class="jr-row" data-id="${x.id}">
         ${x.img ? `<img src="${x.img}" alt="">` : `<div class="jr-noimg"></div>`}
         <div class="jr-info"><b>${new Date(x.time).toLocaleString()} · ${esc(x.symbol)} · <span class="${x.side === "long" ? "up" : "down"}">${t(x.side)}</span></b>
-        <div>${esc(t(x.setup || "—"))}${x.mood ? " · " + esc(t(x.mood)) : ""}</div><div class="muted">${esc(x.note).slice(0, 140)}</div></div>
+        <div>${esc(t(x.setup || "—"))}${x.mood ? " · " + esc(t(x.mood)) : ""}</div>
+        ${typeof x.mfe === "number" || typeof x.after === "number" ? `<div class="muted">${typeof x.mfe === "number" ? t("best in the trade {r}", { r: fmtR(x.mfe) }) : ""}${typeof x.after === "number" ? " · " + t("after the exit {r} more", { r: fmtR(x.after) }) : ""}</div>` : ""}
+        <div class="muted">${esc(x.note).slice(0, 140)}</div></div>
         <div class="jr-r ${x.r === null ? "" : x.r >= 0 ? "up" : "down"}">${fmtR(x.r)}</div></div>`).join("")
         : `<p class="muted">${t("No trades yet. Record one right after you enter: the chart is saved with it.")}</p>`}`;
     body.querySelectorAll<HTMLElement>(".jr-row").forEach((el) => el.onclick = () => { const x = trades.find((y) => y.id === Number(el.dataset.id)); if (x) form(x); });
@@ -165,6 +207,8 @@ export function initJournal(chart: IChartApi, symbol: () => string, price: () =>
     x.entry = num(v("jr-entry")); x.stop = num(v("jr-stop")); x.target = num(v("jr-target")); x.exit = num(v("jr-exit"));
     x.setup = v("jr-setup"); x.mood = v("jr-mood"); x.note = v("jr-note");
     x.r = rOf(x) ?? num(v("jr-r"));
+    if (x.exit !== null && !x.exitTime) x.exitTime = Date.now();
+    if (x.exit === null) { x.exitTime = undefined; x.mfe = undefined; x.after = undefined; x.afterFinal = undefined; }
   }
 
   body.addEventListener("click", async (e) => {
