@@ -531,7 +531,13 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
 - **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,
   Hyperliquid trades it as kPEPE.
 - CVD starts from zero at 00:00 UTC, or never (*Reset*).
-- **?** in the CVD window: the legend of every mark.
+- **?** in the CVD window: the legend of every mark; a short tour on the first visit.
+- **Alerts** (*Exchanges → Alerts*, sound and Telegram as set in the main window): streaks from $X (spot only if
+  chosen), absorption (any OI or only OI+), a big wall pulled near the price, a Hyperliquid whale with what it did.
+- **Coinbase premium** pane: Coinbase BTC-USD minus Binance spot (or futures), with the %.
+- **Stream** makes text and marks bigger for viewers on a phone.
+- Ended walls: by default only the ones that **held** stay on the chart (*Exchanges → Walls → Ended walls*:
+  held / held and eaten / all / none); **Clear** hides what ended until now (the ones that held stay).
 - LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
 - An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps
   "reconnecting".

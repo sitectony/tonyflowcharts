@@ -219,7 +219,18 @@ const UK: Record<string, string> = {
   "bid absorbed": "бід поглинув", "ask absorbed": "аск поглинув",
   "OI +{x}%: new positions against it": "OI +{x}%: проти неї відкривали нові позиції", "OI {x}%: positions closing (take-profits)": "OI {x}%: позиції закриваються (тейк-профіти)", "OI flat": "OI без змін",
   "bids": "біди", "asks": "аски", "held {p}%": "втрималися {p}%", "eaten {p}%": "з'їли {p}%", "pulled {p}%": "зняли {p}%",
-  "Legend": "Легенда", "Hyperliquid F (near the price)": "Hyperliquid F (біля ціни)",
+  "Legend": "Легенда", "Ended walls": "Завершені стінки", "only the ones that held": "лише ті, що втримались", "held and eaten": "втримались і з'їдені",
+  "all (✕ pulled, ● eaten, → moved)": "усі (✕ зняли, ● з'їли, → переставили)", "none": "жодних",
+  "Hide the walls that ended until now (the ones that held stay)": "Прибрати з графіка стінки, що вже завершились (ті, що втримались, лишаються)",
+  "Clear the chart": "Прибрати з графіка", "Show the tour again": "Показати підказки ще раз", "Stream": "Стрім", "Bigger text and marks for streaming": "Крупніший текст і позначки для стріму", "Alerts": "Алерти", "Coinbase premium": "Премія Coinbase", "Coinbase minus Binance spot": "Coinbase мінус Binance спот",
+  "Sound, volume and Telegram are the ones set in the main window's Alerts.": "Звук, гучність і Telegram — ті, що налаштовані в алертах головного вікна.",
+  "streaks from": "серії від", "spot only": "лише спот", "absorption": "поглинання", "any OI": "будь-який OI", "only OI+ (trapped)": "лише OI+ (пастка)",
+  "wall pulled near the price, from": "зняли стінку біля ціни, від", "Hyperliquid whale from": "кит Hyperliquid від",
+  "{coin} · {what} on {ex}: {usd} in a minute, price {p}": "{coin} · {what} на {ex}: {usd} за хвилину, ціна {p}",
+  "{coin} · absorption: {side} on {ex} took {q} ({usd}) at {p}": "{coin} · поглинання: {side} на {ex} взяв {q} ({usd}) на {p}",
+  "{coin} · wall pulled: {side} {usd} on {ex} at {p}, price {mid}": "{coin} · стінку зняли: {side} {usd} на {ex} на {p}, ціна {mid}",
+  "{coin} · Hyperliquid whale: {side} {usd} at {p} · {what}": "{coin} · кит Hyperliquid: {side} {usd} на {p} · {what}",
+  "bid": "бід", "ask": "аск", "Hyperliquid F (near the price)": "Hyperliquid F (біля ціни)",
 };
 
 /** Swap the texts of a page (and what scripts add later) when the language is Ukrainian. */

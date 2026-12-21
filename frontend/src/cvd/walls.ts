@@ -20,6 +20,7 @@ import { BOOKS, Book, type BookSource } from "./books";
 import type { State, Trade } from "./feeds";
 import { dayOf, getDays, putDay } from "./db";
 import { t } from "../i18n";
+import { font, ui } from "./ui";
 
 const SCAN_MS = 500;
 const RANGE = 0.015;      // look at the book within 1.5% of the price
@@ -75,6 +76,10 @@ export class Walls {
   on: string[];
   minUsd: number;
   showEnded: boolean;
+  /** which ended walls stay on the chart: "held" (the ones that took hits), "held+eaten", "all", or "none" */
+  endedMode: "held" | "held+eaten" | "all" | "none";
+  /** walls that ended before this moment are hidden, except the ones that held (the Clear button) */
+  clearedAt: number;
   live = new Map<string, Wall>();          // key: src|b/a|row
   ended: Wall[] = [];
   absorbs: Absorb[] = [];
@@ -89,6 +94,8 @@ export class Walls {
   private dirtyDays = new Set<number>();
   private recentEnds: Wall[] = [];
   onChange: () => void = () => {};
+  onAbsorb: (a: Absorb) => void = () => {};
+  onPulled: (w: Wall, mid: number) => void = () => {};
   /** % change of that exchange's open interest over the last 3 minutes (from the OI panes), or null */
   oiChange: (src: string) => number | null = () => null;
 
@@ -96,6 +103,8 @@ export class Walls {
     this.on = ls.get("tfc-walls-on", ["bnf", "bns", "byf", "okf", "hl"]);
     this.minUsd = ls.get("tfc-walls-min", 0);
     this.showEnded = ls.get("tfc-walls-ended", true);
+    this.endedMode = ls.get("tfc-walls-ended-mode", "held");
+    this.clearedAt = ls.get("tfc-walls-cleared", 0);
   }
 
   async setSymbol(symbol: string, base: string, days: number) {
@@ -153,6 +162,17 @@ export class Walls {
   }
   setMin(usd: number) { this.minUsd = usd; ls.set("tfc-walls-min", usd); this.onChange(); }
   setShowEnded(on: boolean) { this.showEnded = on; ls.set("tfc-walls-ended", on); this.onChange(); }
+  setEndedMode(m: Walls["endedMode"]) { this.endedMode = m; ls.set("tfc-walls-ended-mode", m); this.onChange(); }
+  clearChart() { this.clearedAt = Date.now(); ls.set("tfc-walls-cleared", this.clearedAt); this.onChange(); }
+  /** Is this ended wall worth keeping on the chart? */
+  keepEnded(w: Wall): boolean {
+    const held = !!w.heldAt || w.end === "held";
+    if (!held && (w.t1 ?? 0) <= this.clearedAt) return false;
+    if (this.endedMode === "none") return false;
+    if (this.endedMode === "all") return true;
+    if (this.endedMode === "held+eaten") return held || w.end === "eaten";
+    return held;
+  }
 
   /** Market trades of an exchange: volume that hits a wall (sellers into bids, buyers into asks). */
   trade(src: string, trades: Trade[]) {
@@ -259,9 +279,11 @@ export class Walls {
     if (now - (this.lastAbsorb.get(w.id) ?? 0) < 120_000) return;
     this.lastAbsorb.set(w.id, now);
     w.heldAt ??= now;
+    w.absorbed = Math.max(w.absorbed, q); // (hits counted before it became a wall too)
     const a: Absorb = { t: now, src: w.src, spot: w.spot, bid: w.bid, price: w.price, q, usd, oi: w.spot ? this.oiChange("all") : this.oiChange(w.src), wall: w.id };
     this.absorbs.push(a);
     this.dirtyDays.add(dayOf(now));
+    this.onAbsorb(a);
   }
 
   private finish(key: string, w: Wall, v: Venue, mid: number, now: number) {
@@ -273,6 +295,7 @@ export class Walls {
     if (traded >= 0.5 * drop) w.end = "eaten";
     else if (d <= NEAR) w.end = "pulled";
     else w.end = "removed";
+    if (w.end === "pulled") this.onPulled(w, mid);
     if (w.approached && !w.left && (w.end === "eaten" || w.end === "pulled")) this.count(w, w.end);
     if (w.end === "removed" || w.end === "pulled") this.recentEnds.push(w);
     this.recentEnds = this.recentEnds.filter((x) => now - (x.t1 ?? 0) < 5000);
@@ -358,6 +381,7 @@ export interface WallsData {
   on: string[]; showEnded: boolean;
   live: { values(): Iterable<Wall> }; ended: Wall[]; absorbs: Absorb[];
   shown(w: Wall): boolean;
+  keepEnded?(w: Wall): boolean;
 }
 
 export class WallsPrimitive implements ISeriesPrimitive<Time> {
@@ -385,9 +409,9 @@ class WallsView implements IPrimitivePaneView {
           const xOf = (ms: number) => ts.timeToCoordinate(p.timeOf(ms));
           const list: Wall[] = [];
           for (const w of W.live.values()) if (W.shown(w)) list.push(w);
-          if (W.showEnded) for (const w of W.ended) if (w.end !== "removed" && W.shown(w) && (w.t1 ?? 0) >= from && w.t0 <= to) list.push(w);
+          if (W.showEnded) for (const w of W.ended) if (w.end !== "removed" && W.shown(w) && (!W.keepEnded || W.keepEnded(w)) && (w.t1 ?? 0) >= from && w.t0 <= to) list.push(w);
           const top = Math.max(1, ...list.map((w) => w.peak * w.price));
-          ctx.font = "600 10px Onest, Inter, system-ui, sans-serif";
+          ctx.font = font(10);
           ctx.textBaseline = "middle";
           for (const w of list) {
             const y = p.series.priceToCoordinate(w.price);
@@ -420,14 +444,14 @@ class WallsView implements IPrimitivePaneView {
               if (hx !== null) {
                 const txt = `${t("held")} ${fmtQ(w.absorbed)}`;
                 const tw = ctx.measureText(txt).width + 6;
-                ctx.fillStyle = "rgba(20,20,20,0.85)"; ctx.fillRect(hx - tw / 2, y - 17, tw, 12);
+                ctx.fillStyle = "rgba(20,20,20,0.85)"; ctx.fillRect(hx - tw / 2, y - 11 - 6 * ui.scale, tw, 12 * ui.scale);
                 ctx.fillStyle = `rgb(${c})`; ctx.fillText(txt, hx - tw / 2 + 3, y - 11);
               }
             }
             if (w.t1 === null) {
               const txt = `${tag(w.src, w.spot)} ${fmtUsd(w.size * w.price)}`;
               const tw = ctx.measureText(txt).width;
-              ctx.fillStyle = "rgba(20,20,20,0.8)"; ctx.fillRect(mediaSize.width - tw - 8, y - 7, tw + 6, 14);
+              ctx.fillStyle = "rgba(20,20,20,0.8)"; ctx.fillRect(mediaSize.width - tw - 8, y - 7 * ui.scale, tw + 6, 14 * ui.scale);
               ctx.fillStyle = `rgba(${c},0.95)`; ctx.fillText(txt, mediaSize.width - tw - 5, y);
             }
           }
@@ -443,7 +467,7 @@ class WallsView implements IPrimitivePaneView {
             const txt = `${tag(a.src, a.spot)} ${t("took {q}", { q: fmtQ(a.q) })}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
             ctx.fillStyle = "rgba(20,20,20,0.85)";
             const tw = ctx.measureText(txt).width + 6;
-            ctx.fillRect(x + 8, y - 6, tw, 12);
+            ctx.fillRect(x + 8, y - 6 * ui.scale, tw, 12 * ui.scale);
             ctx.fillStyle = `rgb(${c})`; ctx.fillText(txt, x + 11, y);
           }
         });
