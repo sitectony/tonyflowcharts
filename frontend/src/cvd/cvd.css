@@ -61,3 +61,11 @@ body { display: flex; flex-direction: column; }
 .wn { width: 100%; color: var(--muted); font-size: 11px; grid-column: 1 / -1; }
 .wmid { padding: 4px 10px; text-align: center; color: var(--gold); font-weight: 700; border-bottom: 1px solid #202020; }
 .rep { padding: 4px 10px; font-size: 12px; border-bottom: 1px solid #202020; }
+.legend { position: fixed; inset: 0; z-index: 50; background: #000a; display: flex; align-items: flex-start; justify-content: center; padding: 40px 12px; overflow-y: auto; }
+.legend-box { position: relative; max-width: 760px; width: 100%; background: #1b1b1b; border: 1px solid #333; border-radius: 12px; padding: 18px 22px; line-height: 1.55; font-size: 14px; }
+.legend-box h2 { margin: 0 0 6px; font-size: 22px; } .legend-box h3 { margin: 14px 0 4px; font-size: 15px; color: var(--gold); }
+.legend-box p { margin: 0 0 8px; } .legend-box code { background: #262626; padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+.legend-x { position: absolute; top: 10px; right: 10px; }
+.lg { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; }
+.lg.dot-f { border: 2px solid #b996d9; } .lg.dot-s { background: #66e466; }
+.lang-switch { font-weight: 700; min-width: 40px; }

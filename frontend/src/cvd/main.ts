@@ -12,6 +12,8 @@ import { WEB_SYMBOLS } from "../web/service";
 import { BigPrimitive, BigTrades, FILTERS, tapeHtml } from "./big";
 import { dayOf, getDays, prune, putDay } from "./db";
 import { SIZE_FILTERS, Walls, WallsPrimitive } from "./walls";
+import { langSwitch, t, translatePage } from "../i18n";
+import { legendHtml } from "./legend";
 import "./cvd.css";
 
 const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
@@ -123,7 +125,7 @@ function renderTape() {
   tapeDirty = false;
   $("tape-list").innerHTML = tapeHtml(big, unit(base()).coin, clock);
   const th = big.thresholds();
-  $("big-th").textContent = big.filter.startsWith("rel") ? (th ? `Big from: ${th}` : "Each exchange's level is learnt from its first few hundred orders…") : "";
+  $("big-th").textContent = big.filter.startsWith("rel") ? (th ? t("Big from: {th}", { th }) : t("Each exchange's level is learnt from its first few hundred orders…")) : "";
 }
 const host = $("chart");
 const base = () => symbol.replace(/USDT$/, "");
@@ -458,39 +460,39 @@ function draw(full = false) {
   renderTape();
 }
 
-const STATE_TEXT: Record<string, string> = { connecting: "connecting…", live: "live", absent: "not listed", down: "reconnecting…", sum: "" };
+const STATE_TEXT: Record<string, string> = { connecting: t("connecting…"), live: t("live"), absent: t("not listed"), down: t("reconnecting…"), sum: "" };
 function legend() {
   for (const p of panes) {
     if (!p.label) continue;
     const b = p.lastBars;
     const last = b?.[b.length - 1];
-    const st = p.state === "sum" ? sumNote(p) : (p.note && p.state === "absent" ? p.note : STATE_TEXT[p.state]);
+    const st = p.state === "sum" ? sumNote(p) : (p.note && p.state === "absent" ? t(p.note) : STATE_TEXT[p.state]);
     const dot = p.state === "live" ? "on" : p.state === "absent" ? "off" : p.state === "sum" ? "" : "wait";
     const isOi = p.kind === "oi" || p.kind === "oisum";
     let val = "";
     if (last && isOi) {
       const ch = last.open ? (last.close / last.open - 1) * 100 : 0;
-      val = `<b>${fmtK(last.close)}</b> · bar <span class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2)}%</span>`;
+      val = `<b>${fmtK(last.close)}</b> · ${t("bar")} <span class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2)}%</span>`;
     } else if (last) {
-      val = `<b class="${last.close >= 0 ? "up" : "down"}">${fmtK(last.close)}</b> · bar <span class="${last.close - last.open >= 0 ? "up" : "down"}">${fmtK(last.close - last.open)}</span>`;
+      val = `<b class="${last.close >= 0 ? "up" : "down"}">${fmtK(last.close)}</b> · ${t("bar")} <span class="${last.close - last.open >= 0 ? "up" : "down"}">${fmtK(last.close - last.open)}</span>`;
     }
-    p.label.innerHTML = `<span class="dot ${dot}"></span><span class="pn">${p.name}</span> <span class="muted">${st}</span> ${val}`;
+    p.label.innerHTML = `<span class="dot ${dot}"></span><span class="pn">${t(p.name)}</span> <span class="muted">${st}</span> ${val}`;
   }
 }
 function sumNote(p: Pane) {
   const kind = p.id === "spot" ? "spot" : p.id === "perp" ? "perp" : "oi";
   const n = panes.filter((x) => x.kind === kind && x.state === "live").length;
-  return `${n} exchange${n === 1 ? "" : "s"} live`;
+  return t("{n} exchanges live", { n });
 }
 
 // ------------------------------------------------------------------ controls
 function renderMenu() {
   const row = (p: Pane) =>
     `<label class="ex-row"><input type="checkbox" data-id="${p.id}" ${on.includes(p.id) ? "checked" : ""} ${p.state === "absent" ? "disabled" : ""}>` +
-    `<span>${p.name}</span>${p.state === "absent" ? `<span class="muted"> · ${p.note ?? "not listed"}</span>` : ""}</label>`;
+    `<span>${t(p.name)}</span>${p.state === "absent" ? `<span class="muted"> · ${t(p.note ?? "not listed")}</span>` : ""}</label>`;
   const isOi = (p: Pane) => p.kind === "oi" || p.kind === "oisum";
-  $("ex-list").innerHTML = `<div class="ex-head">Cumulative delta</div>` + panes.filter((p) => !isOi(p)).map(row).join("") +
-    `<div class="ex-head">Open interest</div>` + panes.filter(isOi).map(row).join("");
+  $("ex-list").innerHTML = `<div class="ex-head">${t("Cumulative delta")}</div>` + panes.filter((p) => !isOi(p)).map(row).join("") +
+    `<div class="ex-head">${t("Open interest")}</div>` + panes.filter(isOi).map(row).join("");
 }
 $("ex-list").addEventListener("change", (e) => {
   const t = e.target as HTMLInputElement;
@@ -548,6 +550,13 @@ try {
 } catch { /* old browser */ }
 new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
 document.title = `CVD ${base()} · TonyFlowCharts`;
+translatePage();
+$("lang-slot").replaceWith(langSwitch());
+$("legend-body").innerHTML = legendHtml();
+$("legend-btn").onclick = () => $("legend").classList.remove("hidden");
+$("legend-close").onclick = () => $("legend").classList.add("hidden");
+$("legend").addEventListener("click", (e) => { if (e.target === $("legend")) $("legend").classList.add("hidden"); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("legend").classList.add("hidden"); });
 build();
 setInterval(() => draw(false), 1000);
 setInterval(save, 30_000);
@@ -555,7 +564,7 @@ addEventListener("pagehide", () => { save(); });
 addEventListener("visibilitychange", () => { if (document.hidden) save(); });
 
 const bigSel = $("big-filter") as HTMLSelectElement;
-bigSel.innerHTML = FILTERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+bigSel.innerHTML = FILTERS.map(([v, label]) => `<option value="${v}">${t(label)}</option>`).join("");
 bigSel.value = big.filter;
 bigSel.onchange = () => { big.setFilter(bigSel.value); draw(true); };
 const bigSpot = $("big-spot") as HTMLInputElement, bigPerp = $("big-perp") as HTMLInputElement;
@@ -572,7 +581,7 @@ $("walls-ex").addEventListener("change", () => {
   draw(true);
 });
 const wallMin = $("walls-min") as HTMLSelectElement;
-wallMin.innerHTML = SIZE_FILTERS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+wallMin.innerHTML = SIZE_FILTERS.map(([v, label]) => `<option value="${v}">${t(label)}</option>`).join("");
 wallMin.value = String(walls.minUsd);
 wallMin.onchange = () => { walls.setMin(Number(wallMin.value)); draw(true); };
 const wallEnded = $("walls-ended") as HTMLInputElement;
@@ -589,7 +598,7 @@ $("tab-tape").onclick = () => { tab = "tape"; store.set("tfc-cvd-tab", tab); sho
 $("tab-walls").onclick = () => { tab = "walls"; store.set("tfc-cvd-tab", tab); showTab(); };
 showTab();
 const keepSel = $("keep") as HTMLSelectElement;
-keepSel.innerHTML = KEEP_CHOICES.map((d) => `<option value="${d}">${d} days</option>`).join("");
+keepSel.innerHTML = KEEP_CHOICES.map((d) => `<option value="${d}">${t(`${d} days`)}</option>`).join("");
 keepSel.value = String(keepDays);
 keepSel.onchange = () => {
   keepDays = Number(keepSel.value); store.set("tfc-cvd-keep", keepDays);

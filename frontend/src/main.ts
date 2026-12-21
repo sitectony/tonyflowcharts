@@ -1,4 +1,5 @@
 import { WallsPrimitive, type WallsData } from "./cvd/walls";
+import { langSwitch, translatePage } from "./i18n";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -2328,3 +2329,7 @@ init();
   setInterval(sync, 2000);
   sync();
 }
+
+// ------------------------------------------------------------------ language (TonyFlowCharts): EN / UA
+translatePage();
+document.getElementById("lang-slot")?.replaceWith(langSwitch());
