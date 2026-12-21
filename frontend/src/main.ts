@@ -1,5 +1,6 @@
 import { WallsPrimitive, type WallsData } from "./cvd/walls";
 import { langSwitch, translatePage } from "./i18n";
+import { initJournal } from "./journal";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -2329,6 +2330,10 @@ init();
   setInterval(sync, 2000);
   sync();
 }
+
+// ------------------------------------------------------------------ trade journal (TonyFlowCharts)
+initJournal(chart, () => (document.getElementById("symbol") as HTMLSelectElement).value,
+  () => (candles && candles.c.length ? candles.c[candles.c.length - 1] : null));
 
 // ------------------------------------------------------------------ language (TonyFlowCharts): EN / UA
 translatePage();

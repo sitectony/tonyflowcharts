@@ -485,6 +485,13 @@ publish), build variable `NODE_VERSION` = `22`.
 Binance does not give its futures data to some locations (the USA, for example): visitors there see a message
 instead of the chart.
 
+## Trade journal (TonyFlowCharts)
+
+**Journal** in the main toolbar: *Record a trade* saves a picture of the chart with the side, entry, stop, target, exit,
+setup, how you felt and a note; the result in R comes from the exit (or type it). A screenshot from DeepCharts or
+anywhere can be pasted (Ctrl+V) or added as a file. Above the list: trades, win rate, average and total R, by setup and
+by how you felt. Kept in this browser; *Export CSV* for a spreadsheet.
+
 ## Language (TonyFlowCharts)
 
 The **EN / UA** button (next to the settings, and in the CVD window) switches the interface between English and
