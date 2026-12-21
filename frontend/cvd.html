@@ -22,6 +22,7 @@
         </select>
       </label>
       <button id="tape-btn" class="btn" title="Big orders and walls">Tape</button>
+      <button id="stream-btn" class="btn" title="Bigger text and marks for streaming">Stream</button>
       <button id="legend-btn" class="btn" title="Legend">?</button>
       <span id="lang-slot"></span>
       <div class="wrap">
@@ -43,6 +44,9 @@
           <div class="note">Line = a big limit order, thicker = bigger, green = bid, purple = ask. "held" = it took market orders
             and stayed. ◆ = absorption, with what the open interest did. The Walls tab lists the standing ones and how each
             exchange's walls usually end.</div>
+          <div class="ex-head">Alerts</div>
+          <div id="cvd-alerts"></div>
+          <div class="note">Sound, volume and Telegram are the ones set in the main window's Alerts.</div>
           <div class="ex-head">History</div>
           <label class="ex-row">Keep in this browser <select id="keep"></select></label>
           <div class="note">Binance comes with about two days of history. The other exchanges count while this window is open,
@@ -60,5 +64,6 @@
       </aside>
     </div>
     <script type="module" src="/src/cvd/main.ts"></script>
+    <div id="toasts" class="toasts"></div>
   </body>
 </html>

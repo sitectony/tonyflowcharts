@@ -21,6 +21,7 @@ import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import { hlPosition, type HlPosition, type Trade } from "./feeds";
 import { dayOf, getDays, putDay } from "./db";
 import { t } from "../i18n";
+import { font, ui } from "./ui";
 
 /** "usd:100000" (from that many dollars) or "rel:1".."rel:3" (top 1% / 0.5% / 0.2% of the exchange's orders), or "off". */
 export type Filter = string;
@@ -128,6 +129,8 @@ export class BigTrades {
   private timer = 0;
   private dirty = new Set<number>();
   onChange: () => void = () => {};
+  onStreak: (s: Streak) => void = () => {};
+  onWhale: (b: Big) => void = () => {};
 
   constructor() {
     const old = ls.get<string>("tfc-cvd-big", "");
@@ -213,7 +216,7 @@ export class BigTrades {
     if (s && (s.buy !== buy || a < thr * 0.5)) { v.active = null; return; }       // over
     if (s) {
       s.t1 = t;
-      if (a > s.usd) { s.usd = a; s.n = v.cnt; s.p = v.sumUsd / v.sumQ; this.dirtyStreak.add(dayOf(s.t)); this.onChange(); }
+      if (a > s.usd) { s.usd = a; s.n = v.cnt; s.p = v.sumUsd / v.sumQ; this.dirtyStreak.add(dayOf(s.t)); this.onChange(); this.onStreak(s); }
       return;
     }
     if (a < thr) return;
@@ -223,6 +226,7 @@ export class BigTrades {
     if (this.streaks.length > 20_000) this.streaks.splice(0, this.streaks.length - 20_000);
     this.dirtyStreak.add(dayOf(n.t));
     this.onChange();
+    this.onStreak(n);
   }
 
   private flushOld() {
@@ -247,7 +251,7 @@ export class BigTrades {
     if (this.list.length > MAX_KEPT) this.list.splice(0, this.list.length - MAX_KEPT);
     this.dirty.add(dayOf(b.t));
     if (b.who && b.usd >= HL_POSITION_USD) {
-      hlPosition(b.who, this.coin).then((p) => { b.pos = p; this.dirty.add(dayOf(b.t)); this.onChange(); }).catch(() => { b.pos = null; });
+      hlPosition(b.who, this.coin).then((p) => { b.pos = p; this.dirty.add(dayOf(b.t)); this.onChange(); this.onWhale(b); }).catch(() => { b.pos = null; });
     }
     if (this.shows(b)) this.onChange();
   }
@@ -340,10 +344,10 @@ class BigView implements IPrimitivePaneView {
           if (vis.length > 3000) vis = vis.sort((a, b) => b[2].usd - a[2].usd).slice(0, 3000); // the largest when there are too many
           vis.sort((a, b) => a[2].usd - b[2].usd); // the biggest drawn last, on top
           const top = vis.length ? vis[vis.length - 1][2].usd : 1;
-          ctx.font = "600 11px Onest, Inter, system-ui, sans-serif";
+          ctx.font = font(11);
           ctx.textBaseline = "middle";
           for (const [x, y, b, whale] of vis) {
-            const r = Math.max(3.5, Math.min(26, 26 * Math.sqrt(b.usd / top)));
+            const r = Math.max(3.5, Math.min(26, 26 * Math.sqrt(b.usd / top))) * ui.scale;
             const c = b.buy ? BUY : SELL;
             ctx.beginPath();
             ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -359,7 +363,7 @@ class BigView implements IPrimitivePaneView {
               const w = ctx.measureText(txt).width;
               const lx = x + r + 4 + w + 4 > mediaSize.width ? x - r - 4 - w : x + r + 4; // left of the bubble near the edge
               ctx.fillStyle = "rgba(20,20,20,0.8)";
-              ctx.fillRect(lx - 2, y - 8, w + 4, 16);
+              ctx.fillRect(lx - 2, y - 8 * ui.scale, w + 4, 16 * ui.scale);
               ctx.fillStyle = `rgb(${c})`;
               ctx.fillText(txt, lx, y);
             }
@@ -371,9 +375,10 @@ class BigView implements IPrimitivePaneView {
             const ty = s.buy ? y + 14 : y - 14;   // buying streak under the price, selling above
             const lx = Math.min(Math.max(2, x - w / 2), mediaSize.width - w - 2);
             ctx.fillStyle = "rgba(20,20,20,0.88)";
-            ctx.fillRect(lx, ty - 9, w, 18);
+            const hh = 18 * ui.scale;
+            ctx.fillRect(lx, ty - hh / 2, w, hh);
             ctx.lineWidth = 1.2; ctx.strokeStyle = `rgb(${c})`;
-            ctx.strokeRect(lx + 0.5, ty - 8.5, w - 1, 17);
+            ctx.strokeRect(lx + 0.5, ty - hh / 2 + 0.5, w - 1, hh - 1);
             ctx.fillStyle = `rgb(${c})`;
             ctx.fillText(txt, lx + 5, ty);
           }
@@ -411,27 +416,30 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
   }).join("");
 
   function row(b: Big, whale: boolean) {
-    // the taker's position right after the order, and what the order did to it:
-    // before = after minus the order (a sell takes size away, a buy adds it)
-    let pos = "";
-    if (b.pos) {
-      const after = b.pos.size, before = after + (b.buy ? -b.q : b.q);
-      const tiny = Math.max(Math.abs(before), Math.abs(after), b.q) * 0.02;
-      const side = (x: number) => t(x > 0 ? "long" : "short");
-      const sz = (x: number) => `${fmtQ(Math.abs(x))} ${coin}`;
-      let what: string;
-      if (Math.abs(after) <= tiny) what = Math.abs(before) <= tiny ? t("no position") : t("closed {side} of {was}", { side: side(before), was: sz(before) });
-      else if (Math.abs(before) <= tiny) what = t("opened {side}", { side: side(after) });
-      else if (Math.sign(before) !== Math.sign(after)) what = t("flipped {from} {was} → {to}", { from: side(before), was: sz(before), to: side(after) });
-      else if (Math.abs(after) > Math.abs(before)) what = t("added to {side} (was {was})", { side: side(after), was: sz(before) });
-      else what = t("cut {side} (was {was})", { side: side(after), was: sz(before) });
-      const now = Math.abs(after) <= tiny ? "" : ` · ${t("now {side} {size}", { side: side(after), size: sz(after) })} · ${b.pos.lev}x ${t(b.pos.levType === "isolated" ? "isolated" : "cross")}` +
-        ` · ${t("entry")} ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · ${t("liq.")} ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}`;
-      pos = `<div class="tp-pos"><b>${what}</b>${now}</div>`;
-    }
+    const pt = positionText(b, coin);
+    const pos = pt ? `<div class="tp-pos"><b>${pt.what}</b>${pt.now}</div>` : "";
     const link = b.who ? ` <a href="https://hypurrscan.io/address/${b.who}" target="_blank" rel="noopener">${b.who.slice(0, 6)}…</a>` : "";
     return `<div class="tp ${whale ? "whale" : ""}"><span class="tp-t">${fmtTime(b.t)}</span>` +
       `<span class="tp-x" title="${b.spot ? "spot" : "futures"}">${CODE[b.src]} <i class="mk ${b.spot ? "s" : "f"}">${b.spot ? "S" : "F"}</i></span><b class="${b.buy ? "up" : "down"}">${b.buy ? "BUY" : "SELL"}</b>` +
       `<span class="tp-q">${fmtQ(b.q)}</span><span class="tp-u">${fmtUsd(b.usd)}</span>${link}${pos}</div>`;
   }
+}
+
+/** What a Hyperliquid order did to the taker's position (known right after it), and the position now. */
+export function positionText(b: Big, coin: string): { what: string; now: string } | null {
+  if (!b.pos) return null;
+  // before = after minus the order (a sell takes size away, a buy adds it)
+  const after = b.pos.size, before = after + (b.buy ? -b.q : b.q);
+  const tiny = Math.max(Math.abs(before), Math.abs(after), b.q) * 0.02;
+  const side = (x: number) => t(x > 0 ? "long" : "short");
+  const sz = (x: number) => `${fmtQ(Math.abs(x))} ${coin}`;
+  let what: string;
+  if (Math.abs(after) <= tiny) what = Math.abs(before) <= tiny ? t("no position") : t("closed {side} of {was}", { side: side(before), was: sz(before) });
+  else if (Math.abs(before) <= tiny) what = t("opened {side}", { side: side(after) });
+  else if (Math.sign(before) !== Math.sign(after)) what = t("flipped {from} {was} → {to}", { from: side(before), was: sz(before), to: side(after) });
+  else if (Math.abs(after) > Math.abs(before)) what = t("added to {side} (was {was})", { side: side(after), was: sz(before) });
+  else what = t("cut {side} (was {was})", { side: side(after), was: sz(before) });
+  const now = Math.abs(after) <= tiny ? "" : ` · ${t("now {side} {size}", { side: side(after), size: sz(after) })} · ${b.pos.lev}x ${t(b.pos.levType === "isolated" ? "isolated" : "cross")}` +
+    ` · ${t("entry")} ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · ${t("liq.")} ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}`;
+  return { what, now };
 }

@@ -20,6 +20,7 @@ import { BOOKS, Book, type BookSource } from "./books";
 import type { State, Trade } from "./feeds";
 import { dayOf, getDays, putDay } from "./db";
 import { t } from "../i18n";
+import { font, ui } from "./ui";
 
 const SCAN_MS = 500;
 const RANGE = 0.015;      // look at the book within 1.5% of the price
@@ -89,6 +90,8 @@ export class Walls {
   private dirtyDays = new Set<number>();
   private recentEnds: Wall[] = [];
   onChange: () => void = () => {};
+  onAbsorb: (a: Absorb) => void = () => {};
+  onPulled: (w: Wall, mid: number) => void = () => {};
   /** % change of that exchange's open interest over the last 3 minutes (from the OI panes), or null */
   oiChange: (src: string) => number | null = () => null;
 
@@ -262,6 +265,7 @@ export class Walls {
     const a: Absorb = { t: now, src: w.src, spot: w.spot, bid: w.bid, price: w.price, q, usd, oi: w.spot ? this.oiChange("all") : this.oiChange(w.src), wall: w.id };
     this.absorbs.push(a);
     this.dirtyDays.add(dayOf(now));
+    this.onAbsorb(a);
   }
 
   private finish(key: string, w: Wall, v: Venue, mid: number, now: number) {
@@ -273,6 +277,7 @@ export class Walls {
     if (traded >= 0.5 * drop) w.end = "eaten";
     else if (d <= NEAR) w.end = "pulled";
     else w.end = "removed";
+    if (w.end === "pulled") this.onPulled(w, mid);
     if (w.approached && !w.left && (w.end === "eaten" || w.end === "pulled")) this.count(w, w.end);
     if (w.end === "removed" || w.end === "pulled") this.recentEnds.push(w);
     this.recentEnds = this.recentEnds.filter((x) => now - (x.t1 ?? 0) < 5000);
@@ -387,7 +392,7 @@ class WallsView implements IPrimitivePaneView {
           for (const w of W.live.values()) if (W.shown(w)) list.push(w);
           if (W.showEnded) for (const w of W.ended) if (w.end !== "removed" && W.shown(w) && (w.t1 ?? 0) >= from && w.t0 <= to) list.push(w);
           const top = Math.max(1, ...list.map((w) => w.peak * w.price));
-          ctx.font = "600 10px Onest, Inter, system-ui, sans-serif";
+          ctx.font = font(10);
           ctx.textBaseline = "middle";
           for (const w of list) {
             const y = p.series.priceToCoordinate(w.price);
@@ -420,14 +425,14 @@ class WallsView implements IPrimitivePaneView {
               if (hx !== null) {
                 const txt = `${t("held")} ${fmtQ(w.absorbed)}`;
                 const tw = ctx.measureText(txt).width + 6;
-                ctx.fillStyle = "rgba(20,20,20,0.85)"; ctx.fillRect(hx - tw / 2, y - 17, tw, 12);
+                ctx.fillStyle = "rgba(20,20,20,0.85)"; ctx.fillRect(hx - tw / 2, y - 11 - 6 * ui.scale, tw, 12 * ui.scale);
                 ctx.fillStyle = `rgb(${c})`; ctx.fillText(txt, hx - tw / 2 + 3, y - 11);
               }
             }
             if (w.t1 === null) {
               const txt = `${tag(w.src, w.spot)} ${fmtUsd(w.size * w.price)}`;
               const tw = ctx.measureText(txt).width;
-              ctx.fillStyle = "rgba(20,20,20,0.8)"; ctx.fillRect(mediaSize.width - tw - 8, y - 7, tw + 6, 14);
+              ctx.fillStyle = "rgba(20,20,20,0.8)"; ctx.fillRect(mediaSize.width - tw - 8, y - 7 * ui.scale, tw + 6, 14 * ui.scale);
               ctx.fillStyle = `rgba(${c},0.95)`; ctx.fillText(txt, mediaSize.width - tw - 5, y);
             }
           }
@@ -443,7 +448,7 @@ class WallsView implements IPrimitivePaneView {
             const txt = `${tag(a.src, a.spot)} ${t("took {q}", { q: fmtQ(a.q) })}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
             ctx.fillStyle = "rgba(20,20,20,0.85)";
             const tw = ctx.measureText(txt).width + 6;
-            ctx.fillRect(x + 8, y - 6, tw, 12);
+            ctx.fillRect(x + 8, y - 6 * ui.scale, tw, 12 * ui.scale);
             ctx.fillStyle = `rgb(${c})`; ctx.fillText(txt, x + 11, y);
           }
         });

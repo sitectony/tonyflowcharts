@@ -2,7 +2,7 @@
 // Price (Binance futures) on top, then one pane of cumulative delta per exchange, plus "all spot" and "all futures".
 
 import {
-  CandlestickSeries, ColorType, CrosshairMode, createChart,
+  CandlestickSeries, ColorType, CrosshairMode, HistogramSeries, createChart,
   type CandlestickData, type ISeriesApi, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { OI_SOURCES, SOURCES, minuteKlines, unit, type Kind, type OiPoint, type OiSource, type Source, type State, type Trade } from "./feeds";
@@ -14,6 +14,10 @@ import { dayOf, getDays, prune, putDay } from "./db";
 import { SIZE_FILTERS, Walls, WallsPrimitive } from "./walls";
 import { langSwitch, t, translatePage } from "../i18n";
 import { legendHtml } from "./legend";
+import { CvdAlerts } from "./alerts";
+import { positionText } from "./big";
+import { tour } from "./tour";
+import { ui } from "./ui";
 import "./cvd.css";
 
 const C = { up: "#66e466", down: "#a07bc1", grid: "#202020", text: "#8b949e", border: "#2a2a2a" };
@@ -29,7 +33,8 @@ type Minutes = Map<number, Min>;
 type OiMin = [number, number, number, number];
 
 interface Pane {
-  id: string; name: string; kind: Kind | "sum" | "oi" | "oisum";
+  id: string; name: string; kind: Kind | "sum" | "oi" | "oisum" | "prem";
+  px?: Map<number, number>; // last trade price of each minute (Coinbase and Binance: for the Coinbase premium)
   oi?: OiSource;
   oiMin: Map<number, OiMin>;
   src?: Source;
@@ -61,6 +66,10 @@ let keepDays: number = store.get("tfc-cvd-keep", 30);    // history kept in this
 let reset: "day" | "none" = store.get("tfc-cvd-reset", "day");
 const DEFAULT_ON = ["bnf", "bns", "byf", "cb", "hl", "spot", "perp", "oi-all"];
 let on: string[] = store.get("tfc-cvd-on", DEFAULT_ON);
+if (!store.get("tfc-cvd-prem-added", false)) { // the Coinbase premium came later: show it once
+  if (!on.includes("prem")) on.push("prem");
+  store.set("tfc-cvd-prem-added", true); store.set("tfc-cvd-on", on);
+}
 if (!store.get("tfc-cvd-oi-added", false)) { // open interest came later: show its total once to those who already use the window
   if (!on.includes("oi-all")) on.push("oi-all");
   store.set("tfc-cvd-oi-added", true); store.set("tfc-cvd-on", on);
@@ -115,6 +124,12 @@ walls.oiChange = (src) => {
   const a = p.oiMin.get(k[i])![3], b = p.oiMin.get(last)![3];
   return a > 0 && k[i] < last ? (b / a - 1) * 100 : null;
 };
+// alerts: streaks, absorption, pulled walls, Hyperliquid whales
+const alerts = new CvdAlerts();
+big.onStreak = (s) => alerts.streak(s);
+big.onWhale = (b) => { const pt = positionText(b, unit(base()).coin); if (pt) alerts.whale(b, pt.what); };
+walls.onAbsorb = (a) => alerts.absorb(a);
+walls.onPulled = (w, mid) => alerts.pulled(w, mid);
 let tapeDirty = true;
 big.onChange = () => { tapeDirty = true; };
 const clock = (ms: number) => new Date(ms + offsetAt(ms / 1000) * 1000).toISOString().slice(11, 19);
@@ -133,6 +148,7 @@ const toChart = (ms: number) => (ms / 1000 + offsetAt(ms / 1000)) as UTCTimestam
 
 function add(p: Pane, trades: Trade[]) {
   if (p.src) { big.feed(p.id, p.kind === "spot", trades); walls.trade(p.id, trades); }
+  if (p.px && trades.length) { const x = trades[trades.length - 1]; p.px.set(Math.floor(x.t / MIN) * MIN, x.p); }
   for (const t of trades) {
     if (!(t.q > 0) || t.t < p.cutoff) continue;
     const m = Math.floor(t.t / MIN) * MIN;
@@ -169,7 +185,7 @@ async function load(p: Pane, sym: string) {
   for (const rows of days) for (const r of rows) {
     const m = r[0];
     if (m < old) continue;
-    if (p.oi) { if (!p.oiMin.has(m)) p.oiMin.set(m, [r[1], r[2], r[3], r[4]]); }
+    if (p.oi || p.kind === "prem") { if (!p.oiMin.has(m)) p.oiMin.set(m, [r[1], r[2], r[3], r[4]]); }
     else if (!p.minutes.has(m)) p.minutes.set(m, { b: r[1], s: r[2], lo: r[3], hi: r[4] });
   }
 }
@@ -193,11 +209,11 @@ async function save() {
   };
   try {
     for (const p of list) {
-      if (!p.src && !p.oi) continue;
+      if (!p.src && !p.oi && p.kind !== "prem") continue;
       const days = [...p.dirty];
       p.dirty.clear();
       for (const d of days) {
-        const rows = p.oi ? daysOf(p.oiMin, d, (m, x) => [m, ...x.map(r6)])
+        const rows = p.oi || p.kind === "prem" ? daysOf(p.oiMin, d, (m, x) => [m, ...x.map(r6)])
           : daysOf(p.minutes, d, (m, x) => [m, r6(x.b), r6(x.s), r6(x.lo), r6(x.hi)]);
         await putDay(sym, p.id, d, rows);
       }
@@ -246,6 +262,7 @@ function build() {
   const b = base();
   const sym = symbol;
   const hl = SOURCES.find((x) => x.id === "hl")!.market(b);
+  alerts.coin = unit(b).coin;
   big.setSymbol(symbol, hl ?? b, keepDays).then(() => { tapeDirty = true; draw(true); });
   walls.setSymbol(symbol, b, keepDays);
   loadPrice(sym).then(() => draw(true));
@@ -263,6 +280,9 @@ function build() {
       note: market ? undefined : "not listed" });
   }
   panes.push({ id: "oi-all", name: "OI all futures", kind: "oisum", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set() });
+  panes.push({ id: "prem", name: "Coinbase premium", kind: "prem", state: "sum", minutes: new Map(), oiMin: new Map(), cutoff: 0, shown: 0, dirty: new Set() });
+  for (const p of panes) if (["cb", "bns", "bnf"].includes(p.id)) p.px = new Map();
+  load(panes[panes.length - 1], sym);
   for (const p of panes) {
     if (p.oi) {
       const loading = load(p, sym);
@@ -306,10 +326,12 @@ function layout() {
   let k = 1;
   for (const p of panes) {
     if (!on.includes(p.id)) continue;
-    p.series = chart.addSeries(CandlestickSeries, {
-      ...candleStyle, priceLineVisible: false, lastValueVisible: true,
-      priceFormat: { type: "custom", formatter: p.kind === "oi" || p.kind === "oisum" ? fmtOi : fmtK, minMove: 0.0001 },
-    }, k++);
+    p.series = (p.kind === "prem"
+      ? chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: true, priceFormat: { type: "custom", formatter: fmtPrem, minMove: 0.0001 } }, k++)
+      : chart.addSeries(CandlestickSeries, {
+        ...candleStyle, priceLineVisible: false, lastValueVisible: true,
+        priceFormat: { type: "custom", formatter: p.kind === "oi" || p.kind === "oisum" ? fmtOi : fmtK, minMove: 0.0001 },
+      }, k++)) as ISeriesApi<"Candlestick">;
     p.shown = 0;
     const el = document.createElement("div");
     el.className = "pane-legend";
@@ -449,8 +471,18 @@ function draw(full = false) {
   const pb = priceBars();
   if (full || pb.length !== priceShown) { priceSeries.setData(pb); priceShown = pb.length; }
   else if (pb.length) priceSeries.update(pb[pb.length - 1]);
+  premium(full);
   for (const p of panes) {
     if (!p.series) continue;
+    if (p.kind === "prem") {
+      const b = oiBars(p.oiMin);
+      const hs = p.series as unknown as ISeriesApi<"Histogram">;
+      const bar = (x: CandlestickData<UTCTimestamp>) => ({ time: x.time, value: x.close, color: x.close >= 0 ? "rgba(102,228,102,0.75)" : "rgba(185,150,217,0.75)" });
+      if (full || b.length !== p.shown) { hs.setData(b.map(bar)); p.shown = b.length; }
+      else if (b.length) hs.update(bar(b[b.length - 1]));
+      p.lastBars = b;
+      continue;
+    }
     const b = p.kind === "oi" || p.kind === "oisum" ? oiBars(p.oiMin) : bars(p.minutes);
     if (full || b.length !== p.shown) { p.series.setData(b); p.shown = b.length; }
     else if (b.length) p.series.update(b[b.length - 1]);
@@ -470,6 +502,13 @@ function legend() {
     const dot = p.state === "live" ? "on" : p.state === "absent" ? "off" : p.state === "sum" ? "" : "wait";
     const isOi = p.kind === "oi" || p.kind === "oisum";
     let val = "";
+    if (p.kind === "prem") {
+      const ref = premRef();
+      const pct = last && ref ? (last.close / ref) * 100 : null;
+      val = last ? `<b class="${last.close >= 0 ? "up" : "down"}">${fmtPrem(last.close)}</b>${pct === null ? "" : ` (${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(3)}%)`}` : "";
+      p.label.innerHTML = `<span class="pn">${t(p.name)}</span> <span class="muted">${t("Coinbase minus Binance spot")}</span> ${val}`;
+      continue;
+    }
     if (last && isOi) {
       const ch = last.open ? (last.close / last.open - 1) * 100 : 0;
       val = `<b>${fmtK(last.close)}</b> · ${t("bar")} <span class="${ch >= 0 ? "up" : "down"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2)}%</span>`;
@@ -479,6 +518,31 @@ function legend() {
     p.label.innerHTML = `<span class="dot ${dot}"></span><span class="pn">${t(p.name)}</span> <span class="muted">${st}</span> ${val}`;
   }
 }
+// ------------------------------------------------------------------ Coinbase premium
+/** Coinbase (USD) price minus Binance spot (USDT; Binance futures if there is no spot), each minute both traded. */
+const fmtPrem = (v: number) => (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 2 : 6 });
+function premRef(): number | null {
+  const r = panes.find((p) => p.id === "bns" && p.px?.size) ?? panes.find((p) => p.id === "bnf" && p.px?.size);
+  if (!r?.px) return null;
+  const k = keysOf(r.px as unknown as Map<number, unknown>);
+  return k.length ? r.px.get(k[k.length - 1])! : null;
+}
+function premium(full: boolean) {
+  const prem = panes.find((p) => p.id === "prem");
+  const cb = panes.find((p) => p.id === "cb")?.px;
+  const ref = panes.find((p) => p.id === "bns" && p.px?.size)?.px ?? panes.find((p) => p.id === "bnf")?.px;
+  if (!prem || !cb || !ref || !cb.size) return;
+  const since = full ? 0 : Math.floor(Date.now() / MIN) * MIN - 3 * MIN;
+  for (const [m, c] of cb) {
+    if (m < since) continue;
+    const r = ref.get(m);
+    if (r === undefined) continue;
+    const v = c - r;
+    const x = prem.oiMin.get(m);
+    if (!x || x[3] !== v) { prem.oiMin.set(m, [v, v, v, v]); prem.dirty.add(dayOf(m)); }
+  }
+}
+
 function sumNote(p: Pane) {
   const kind = p.id === "spot" ? "spot" : p.id === "perp" ? "perp" : "oi";
   const n = panes.filter((x) => x.kind === kind && x.state === "live").length;
@@ -552,12 +616,26 @@ new ResizeObserver(() => requestAnimationFrame(placeLabels)).observe(host);
 document.title = `CVD ${base()} · TonyFlowCharts`;
 translatePage();
 $("lang-slot").replaceWith(langSwitch());
-$("legend-body").innerHTML = legendHtml();
+$("legend-body").innerHTML = legendHtml() + `<p><button class="btn" id="tour-again">${t("Show the tour again")}</button></p>`;
+$("tour-again").onclick = () => { $("legend").classList.add("hidden"); tour(true); };
+// stream mode: everything bigger, for viewers on a phone
+let stream = store.get("tfc-cvd-stream", false);
+const applyStream = () => {
+  document.body.classList.toggle("stream", stream);
+  $("stream-btn").classList.toggle("active", stream);
+  ui.scale = stream ? 1.45 : 1;
+  chart.applyOptions({ layout: { fontSize: stream ? 15 : 11 } });
+  requestAnimationFrame(placeLabels);
+  draw(true);
+};
+$("stream-btn").onclick = () => { stream = !stream; store.set("tfc-cvd-stream", stream); applyStream(); };
 $("legend-btn").onclick = () => $("legend").classList.remove("hidden");
 $("legend-close").onclick = () => $("legend").classList.add("hidden");
 $("legend").addEventListener("click", (e) => { if (e.target === $("legend")) $("legend").classList.add("hidden"); });
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("legend").classList.add("hidden"); });
 build();
+applyStream();
+setTimeout(() => tour(), 1500);
 setInterval(() => draw(false), 1000);
 setInterval(save, 30_000);
 addEventListener("pagehide", () => { save(); });
@@ -587,6 +665,27 @@ wallMin.onchange = () => { walls.setMin(Number(wallMin.value)); draw(true); };
 const wallEnded = $("walls-ended") as HTMLInputElement;
 wallEnded.checked = walls.showEnded;
 wallEnded.onchange = () => { walls.setShowEnded(wallEnded.checked); draw(true); };
+// alert settings
+{
+  const ap = alerts.prefs;
+  const usdSel = (vals: number[], v: number) => vals.map((x) => `<option value="${x}" ${x === v ? "selected" : ""}>$${x >= 1e6 ? x / 1e6 + "M" : x / 1e3 + "K"}</option>`).join("");
+  $("cvd-alerts").innerHTML =
+    `<label class="ex-row"><input type="checkbox" id="al-streak" ${ap.streak ? "checked" : ""}> <span>${t("streaks from")}</span> <select id="al-streak-usd">${usdSel([1e6, 2e6, 5e6, 10e6, 25e6], ap.streakUsd)}</select></label>` +
+    `<label class="ex-row" style="padding-left:24px"><input type="checkbox" id="al-streak-spot" ${ap.streakSpot ? "checked" : ""}> <span>${t("spot only")}</span></label>` +
+    `<label class="ex-row"><input type="checkbox" id="al-absorb" ${ap.absorb ? "checked" : ""}> <span>${t("absorption")}</span> <select id="al-absorb-oi"><option value="any">${t("any OI")}</option><option value="up" ${ap.absorbOiUp ? "selected" : ""}>${t("only OI+ (trapped)")}</option></select></label>` +
+    `<label class="ex-row"><input type="checkbox" id="al-pulled" ${ap.pulled ? "checked" : ""}> <span>${t("wall pulled near the price, from")}</span> <select id="al-pulled-usd">${usdSel([1e6, 3e6, 5e6, 10e6], ap.pulledUsd)}</select></label>` +
+    `<label class="ex-row"><input type="checkbox" id="al-whale" ${ap.whale ? "checked" : ""}> <span>${t("Hyperliquid whale from")}</span> <select id="al-whale-usd">${usdSel([2e6, 5e6, 10e6, 25e6], ap.whaleUsd)}</select></label>`;
+  $("cvd-alerts").addEventListener("change", () => {
+    const c = (id: string) => ($(id) as HTMLInputElement).checked, n = (id: string) => Number(($(id) as HTMLSelectElement).value);
+    Object.assign(alerts.prefs, {
+      streak: c("al-streak"), streakUsd: n("al-streak-usd"), streakSpot: c("al-streak-spot"),
+      absorb: c("al-absorb"), absorbOiUp: ($("al-absorb-oi") as HTMLSelectElement).value === "up",
+      pulled: c("al-pulled"), pulledUsd: n("al-pulled-usd"), whale: c("al-whale"), whaleUsd: n("al-whale-usd"),
+    });
+    alerts.save();
+  });
+  alerts.toastEl = $("toasts");
+}
 const showTab = () => {
   $("tape-list").classList.toggle("hidden", tab !== "tape");
   $("walls-list").classList.toggle("hidden", tab !== "walls");
