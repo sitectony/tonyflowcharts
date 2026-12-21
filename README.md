@@ -485,6 +485,11 @@ publish), build variable `NODE_VERSION` = `22`.
 Binance does not give its futures data to some locations (the USA, for example): visitors there see a message
 instead of the chart.
 
+## Language (TonyFlowCharts)
+
+The **EN / UA** button (next to the settings, and in the CVD window) switches the interface between English and
+Ukrainian; the first time it follows the browser's language. The phrases are in `frontend/src/i18n.ts`.
+
 ## CVD by exchange (TonyFlowCharts)
 
 The **CVD ↗** button opens a second window with the cumulative delta of several exchanges, so the main chart stays light:
@@ -526,6 +531,7 @@ OKX futures and spot, Coinbase spot, Hyperliquid, plus **All spot** and **All fu
 - **1000PEPE**: sizes are in lots of 1000 PEPE everywhere (as on Binance futures); spot and OKX are converted,
   Hyperliquid trades it as kPEPE.
 - CVD starts from zero at 00:00 UTC, or never (*Reset*).
+- **?** in the CVD window: the legend of every mark.
 - LIT is shown only on Binance futures and Hyperliquid: on other exchanges the same ticker can be a different coin.
 - An exchange that does not list the coin shows "not listed"; one that cannot be reached from your network keeps
   "reconnecting".

@@ -20,6 +20,7 @@ import type {
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import { hlPosition, type HlPosition, type Trade } from "./feeds";
 import { dayOf, getDays, putDay } from "./db";
+import { t } from "../i18n";
 
 /** "usd:100000" (from that many dollars) or "rel:1".."rel:3" (top 1% / 0.5% / 0.2% of the exchange's orders), or "off". */
 export type Filter = string;
@@ -384,22 +385,23 @@ class BigView implements IPrimitivePaneView {
 
 // ------------------------------------------------------------------ the tape
 export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => string): string {
-  if (big.filter === "off") return `<div class="tape-empty">Big orders are switched off (Exchanges menu).</div>`;
+  if (big.filter === "off") return `<div class="tape-empty">${t("Big orders are switched off (Exchanges menu).")}</div>`;
   const rows: [Big, boolean][] = [];
   for (let i = big.list.length - 1; i >= 0 && rows.length < 80; i--) {
     const s = big.shows(big.list[i]);
     if (s) rows.push([big.list[i], s === 2]);
   }
   const streaks = big.showStreaks ? big.streaks.filter((s) => big.streakShown(s)).slice(-30) : [];
-  if (!rows.length && !streaks.length) return `<div class="tape-empty">No orders of this size yet. Lower the filter in Exchanges → Big orders.</div>`;
+  if (!rows.length && !streaks.length) return `<div class="tape-empty">${t("No orders of this size yet. Lower the filter in Exchanges → Big orders.")}</div>`;
   let lastDay = "";
   type Item = { t: number; html: string };
   const items: Item[] = streaks.map((s) => ({
     t: s.t,
     html: `<div class="tp streak ${s.buy ? "b" : "s"}"><span class="tp-t">${fmtTime(s.t)}</span>` +
       `<span class="tp-x" title="${s.spot ? "spot" : "futures"}">${CODE[s.src]} <i class="mk ${s.spot ? "s" : "f"}">${s.spot ? "S" : "F"}</i></span>` +
-      `<b class="${s.buy ? "up" : "down"}">${s.buy ? "BUY" : "SELL"} streak</b><span class="tp-u">${fmtUsd(s.usd)}</span>` +
-      `<div class="tp-pos">net market ${s.buy ? "buying" : "selling"} in one minute · ${Math.max(1, Math.round((s.t1 - s.t) / 1000))} s · ${s.n.toLocaleString("en-US")} trades</div></div>`,
+      `<b class="${s.buy ? "up" : "down"}">${t(s.buy ? "BUY streak" : "SELL streak")}</b><span class="tp-u">${fmtUsd(s.usd)}</span>` +
+      `<div class="tp-pos">${t(s.buy ? "net market buying in one minute · {s} s · {n} trades" : "net market selling in one minute · {s} s · {n} trades",
+        { s: Math.max(1, Math.round((s.t1 - s.t) / 1000)), n: s.n.toLocaleString("en-US") })}</div></div>`,
   }));
   return items.concat(rows.map(([b, whale]) => ({ t: b.t, html: row(b, whale) }))).sort((a, b) => b.t - a.t).slice(0, 90).map((it) => {
     const day = new Date(it.t).toISOString().slice(0, 10);
@@ -415,16 +417,16 @@ export function tapeHtml(big: BigTrades, coin: string, fmtTime: (ms: number) => 
     if (b.pos) {
       const after = b.pos.size, before = after + (b.buy ? -b.q : b.q);
       const tiny = Math.max(Math.abs(before), Math.abs(after), b.q) * 0.02;
-      const side = (x: number) => (x > 0 ? "long" : "short");
+      const side = (x: number) => t(x > 0 ? "long" : "short");
       const sz = (x: number) => `${fmtQ(Math.abs(x))} ${coin}`;
       let what: string;
-      if (Math.abs(after) <= tiny) what = Math.abs(before) <= tiny ? "no position" : `closed ${side(before)} of ${sz(before)}`;
-      else if (Math.abs(before) <= tiny) what = `opened ${side(after)}`;
-      else if (Math.sign(before) !== Math.sign(after)) what = `flipped ${side(before)} ${sz(before)} → ${side(after)}`;
-      else if (Math.abs(after) > Math.abs(before)) what = `added to ${side(after)} (was ${sz(before)})`;
-      else what = `cut ${side(after)} (was ${sz(before)})`;
-      const now = Math.abs(after) <= tiny ? "" : ` · now ${side(after)} ${sz(after)} · ${b.pos.lev}x ${b.pos.levType === "isolated" ? "isolated" : "cross"}` +
-        ` · entry ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · liq. ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}`;
+      if (Math.abs(after) <= tiny) what = Math.abs(before) <= tiny ? t("no position") : t("closed {side} of {was}", { side: side(before), was: sz(before) });
+      else if (Math.abs(before) <= tiny) what = t("opened {side}", { side: side(after) });
+      else if (Math.sign(before) !== Math.sign(after)) what = t("flipped {from} {was} → {to}", { from: side(before), was: sz(before), to: side(after) });
+      else if (Math.abs(after) > Math.abs(before)) what = t("added to {side} (was {was})", { side: side(after), was: sz(before) });
+      else what = t("cut {side} (was {was})", { side: side(after), was: sz(before) });
+      const now = Math.abs(after) <= tiny ? "" : ` · ${t("now {side} {size}", { side: side(after), size: sz(after) })} · ${b.pos.lev}x ${t(b.pos.levType === "isolated" ? "isolated" : "cross")}` +
+        ` · ${t("entry")} ${b.pos.entry.toLocaleString("en-US")}${b.pos.liq ? ` · ${t("liq.")} ${(+b.pos.liq.toPrecision(6)).toLocaleString("en-US")}` : ""}`;
       pos = `<div class="tp-pos"><b>${what}</b>${now}</div>`;
     }
     const link = b.who ? ` <a href="https://hypurrscan.io/address/${b.who}" target="_blank" rel="noopener">${b.who.slice(0, 6)}…</a>` : "";

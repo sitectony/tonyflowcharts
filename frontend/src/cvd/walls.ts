@@ -19,6 +19,7 @@ import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import { BOOKS, Book, type BookSource } from "./books";
 import type { State, Trade } from "./feeds";
 import { dayOf, getDays, putDay } from "./db";
+import { t } from "../i18n";
 
 const SCAN_MS = 500;
 const RANGE = 0.015;      // look at the book within 1.5% of the price
@@ -321,33 +322,33 @@ export class Walls {
     const row = (w: Wall) => {
       const age = Math.round((Date.now() - w.t0) / 60000);
       const notes: string[] = [];
-      if (w.absorbed > 0) notes.push(`took ${fmtQ(w.absorbed)}`);
-      if (w.absorbed > w.peak) notes.push("iceberg");
-      if (w.heldAt) notes.push("held");
+      if (w.absorbed > 0) notes.push(t("took {q}", { q: fmtQ(w.absorbed) }));
+      if (w.absorbed > w.peak) notes.push(t("iceberg"));
+      if (w.heldAt) notes.push(t("held"));
       const d = mid ? ((w.price / mid - 1) * 100).toFixed(2) + "%" : "";
       return `<div class="wl ${w.bid ? "b" : "a"}"><span class="wp">${w.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}</span>` +
         `<span class="tp-x">${CODE[w.src]} <i class="mk ${w.spot ? "s" : "f"}">${w.spot ? "S" : "F"}</i></span>` +
         `<span class="wu">${fmtUsd(w.size * w.price)}</span><span class="wd">${d}</span>` +
-        `<div class="wn">${fmtQ(w.size)} ${coin} · ${age < 1 ? "new" : age + " min"}${notes.length ? " · " + notes.join(" · ") : ""}</div></div>`;
+        `<div class="wn">${fmtQ(w.size)} ${coin} · ${age < 1 ? t("new") : t("{m} min", { m: age })}${notes.length ? " · " + notes.join(" · ") : ""}</div></div>`;
     };
     const reps = Object.entries(this.rep).filter(([k]) => this.on.includes(k.split("|")[0])).map(([k, r]) => {
       const [src, s] = k.split("|");
       const n = r.held + r.eaten + r.pulled;
       if (n < 3) return "";
       const pc = (x: number) => Math.round((100 * x) / n);
-      return `<div class="rep"><span class="tp-x">${CODE[src]} <i class="mk ${src === "bns" ? "s" : "f"}">${src === "bns" ? "S" : "F"}</i></span> ${s === "b" ? "bids" : "asks"}: ` +
-        `<b class="up">held ${pc(r.held)}%</b> · <span>eaten ${pc(r.eaten)}%</span> · <span class="down">pulled ${pc(r.pulled)}%</span> <span class="muted">(${n})</span></div>`;
+      return `<div class="rep"><span class="tp-x">${CODE[src]} <i class="mk ${src === "bns" ? "s" : "f"}">${src === "bns" ? "S" : "F"}</i></span> ${t(s === "b" ? "bids" : "asks")}: ` +
+        `<b class="up">${t("held {p}%", { p: pc(r.held) })}</b> · <span>${t("eaten {p}%", { p: pc(r.eaten) })}</span> · <span class="down">${t("pulled {p}%", { p: pc(r.pulled) })}</span> <span class="muted">(${n})</span></div>`;
     }).join("");
     const abs = this.absorbs.filter((a) => this.on.includes(a.src)).slice(-12).reverse().map((a) =>
       `<div class="ab ${a.bid ? "b" : "a"}"><span class="tp-t">${clock(a.t)}</span><span class="tp-x">${CODE[a.src]} <i class="mk ${a.spot ? "s" : "f"}">${a.spot ? "S" : "F"}</i></span>` +
-      `<b class="${a.bid ? "up" : "down"}">${a.bid ? "bid" : "ask"} absorbed</b> <span>${fmtQ(a.q)} ${coin}</span> <span class="tp-u">${fmtUsd(a.usd)}</span>` +
-      `<div class="wn">@ ${a.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}${a.oi === null ? "" : a.oi > 0.02 ? ` · OI +${a.oi.toFixed(2)}%: new positions against it` : a.oi < -0.02 ? ` · OI ${a.oi.toFixed(2)}%: positions closing (take-profits)` : " · OI flat"}</div></div>`).join("");
+      `<b class="${a.bid ? "up" : "down"}">${t(a.bid ? "bid absorbed" : "ask absorbed")}</b> <span>${fmtQ(a.q)} ${coin}</span> <span class="tp-u">${fmtUsd(a.usd)}</span>` +
+      `<div class="wn">@ ${a.price.toLocaleString("en-US", { maximumFractionDigits: 8 })}${a.oi === null ? "" : a.oi > 0.02 ? ` · ${t("OI +{x}%: new positions against it", { x: a.oi.toFixed(2) })}` : a.oi < -0.02 ? ` · ${t("OI {x}%: positions closing (take-profits)", { x: a.oi.toFixed(2) })}` : ` · ${t("OI flat")}`}</div></div>`).join("");
     return `<div class="wstat">${status}</div>` +
-      (asks.length ? asks.map(row).join("") : `<div class="tape-empty">No big asks within 1.5%.</div>`) +
+      (asks.length ? asks.map(row).join("") : `<div class="tape-empty">${t("No big asks within 1.5%.")}</div>`) +
       `<div class="wmid">${mid ? mid.toLocaleString("en-US", { maximumFractionDigits: 8 }) : "…"}</div>` +
-      (bids.length ? bids.map(row).join("") : `<div class="tape-empty">No big bids within 1.5%.</div>`) +
-      `<div class="tape-head sub">Absorption</div>` + (abs || `<div class="tape-empty">A wall that takes a big hit and stays shows here, with what the open interest did.</div>`) +
-      `<div class="tape-head sub">How walls end when the price comes</div>` + (reps || `<div class="tape-empty">Counted while this window is open: a few touches per exchange are needed.</div>`);
+      (bids.length ? bids.map(row).join("") : `<div class="tape-empty">${t("No big bids within 1.5%.")}</div>`) +
+      `<div class="tape-head sub">${t("Absorption")}</div>` + (abs || `<div class="tape-empty">${t("A wall that takes a big hit and stays shows here, with what the open interest did.")}</div>`) +
+      `<div class="tape-head sub">${t("How walls end when the price comes")}</div>` + (reps || `<div class="tape-empty">${t("Counted while this window is open: a few touches per exchange are needed.")}</div>`);
   }
 }
 
@@ -417,7 +418,7 @@ class WallsView implements IPrimitivePaneView {
             if (w.heldAt) {
               const hx = xOf(w.heldAt);
               if (hx !== null) {
-                const txt = `held ${fmtQ(w.absorbed)}`;
+                const txt = `${t("held")} ${fmtQ(w.absorbed)}`;
                 const tw = ctx.measureText(txt).width + 6;
                 ctx.fillStyle = "rgba(20,20,20,0.85)"; ctx.fillRect(hx - tw / 2, y - 17, tw, 12);
                 ctx.fillStyle = `rgb(${c})`; ctx.fillText(txt, hx - tw / 2 + 3, y - 11);
@@ -439,7 +440,7 @@ class WallsView implements IPrimitivePaneView {
             ctx.fillStyle = `rgb(${c})`;
             ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill();
             // which wall, how much it took, what the open interest did
-            const txt = `${tag(a.src, a.spot)} took ${fmtQ(a.q)}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
+            const txt = `${tag(a.src, a.spot)} ${t("took {q}", { q: fmtQ(a.q) })}${a.oi === null ? "" : a.oi > 0.02 ? " · OI+" : a.oi < -0.02 ? " · OI−" : " · OI="}`;
             ctx.fillStyle = "rgba(20,20,20,0.85)";
             const tw = ctx.measureText(txt).width + 6;
             ctx.fillRect(x + 8, y - 6, tw, 12);
