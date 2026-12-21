@@ -12,13 +12,13 @@ import type { Absorb, Wall } from "./walls";
 
 export interface CvdAlertPrefs {
   streak: boolean; streakUsd: number; streakSpot: boolean;
-  absorb: boolean; absorbOiUp: boolean;
+  absorb: boolean; absorbOiUp: boolean; absorbConfirmed: boolean;
   pulled: boolean; pulledUsd: number;
   whale: boolean; whaleUsd: number;
 }
 const DEFAULTS: CvdAlertPrefs = {
   streak: true, streakUsd: 2_000_000, streakSpot: false,
-  absorb: true, absorbOiUp: false,
+  absorb: true, absorbOiUp: false, absorbConfirmed: true,
   pulled: false, pulledUsd: 3_000_000,
   whale: true, whaleUsd: 10_000_000,
 };
@@ -75,12 +75,14 @@ export class CvdAlerts {
     }), 2);
   }
 
-  absorb(a: Absorb) {
+  /** When it happens (if chosen), or once the price reacted (absorbDone). */
+  absorb(a: Absorb, done = false) {
     const p = this.prefs;
     if (!p.absorb || (p.absorbOiUp && !(a.oi !== null && a.oi > 0.02))) return;
+    if (p.absorbConfirmed !== done || (done && a.status !== "ok")) return;
     const oi = a.oi === null ? "" : a.oi > 0.02 ? " · " + t("OI +{x}%: new positions against it", { x: a.oi.toFixed(2) })
       : a.oi < -0.02 ? " · " + t("OI {x}%: positions closing (take-profits)", { x: a.oi.toFixed(2) }) : " · " + t("OI flat");
-    this.fire(`absorb|${a.wall}`, t("{coin} · absorption: {side} on {ex} took {q} ({usd}) at {p}", {
+    this.fire(`absorb|${a.wall}|${done}`, (done ? "✓ " : "") + t("{coin} · absorption: {side} on {ex} took {q} ({usd}) at {p}", {
       coin: this.coin, side: t(a.bid ? "bid" : "ask"), ex: t(NAMES[a.src] ?? a.src), q: `${(+a.q.toPrecision(4))} ${this.coin}`, usd: fmtUsd(a.usd), p: fmtP(a.price),
     }) + oi, 2);
   }
