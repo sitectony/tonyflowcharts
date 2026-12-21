@@ -8,9 +8,9 @@
     <title>CVD by exchange · TonyFlowCharts</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600;700&display=swap" />
-    <script type="module" crossorigin src="./assets/cvd-CuDXWA0_.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/tz-IIm7YHNn.js">
-    <link rel="stylesheet" crossorigin href="./assets/cvd-CNv9dIwR.css">
+    <script type="module" crossorigin src="./assets/cvd-BWwTOViS.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/tz-BfXbHwIu.js">
+    <link rel="stylesheet" crossorigin href="./assets/cvd-C4M4G3Vq.css">
   </head>
   <body>
     <header class="bar">
@@ -25,6 +25,8 @@
         </select>
       </label>
       <button id="tape-btn" class="btn" title="Big orders and walls">Tape</button>
+      <button id="legend-btn" class="btn" title="Legend">?</button>
+      <span id="lang-slot"></span>
       <div class="wrap">
         <button id="ex-btn" class="btn">Exchanges &#9662;</button>
         <div id="ex-pop" class="popover hidden">
@@ -52,6 +54,7 @@
         </div>
       </div>
     </header>
+    <div id="legend" class="legend hidden"><div class="legend-box"><button id="legend-close" class="btn legend-x">✕</button><div id="legend-body"></div></div></div>
     <div class="main">
       <div id="chart"><div class="pane-legend price-legend" id="price-legend">Price · Binance futures</div></div>
       <aside id="tape" class="hidden">
