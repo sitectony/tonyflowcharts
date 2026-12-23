@@ -21,7 +21,16 @@ for sym in ("QQQUSDT", "BTCUSDT"):
 # the archive ends last midnight: carry the last price on to now, so the chart has no hole
 for r in rows.values():
     t = max(r) + 60000; c = r[max(r)][3]
-    while t <= now: r[t] = [c, c, c, c, 0.0]; t += 60000
+    while t <= now: r[t] = r[t - 86400000]; t += 60000
+from zoneinfo import ZoneInfo
+NY = ZoneInfo("America/New_York")
+def rng(name, a, b):
+    a, b = (int(D.datetime.strptime(x, "%Y-%m-%d %H:%M").replace(tzinfo=NY).timestamp()*1000) for x in (a, b))
+    v = [x for t, x in rows["QQQUSDT"].items() if a <= t < b]
+    print("CHECK", name, "H", max(x[1] for x in v), "L", min(x[2] for x in v), "open", rows["QQQUSDT"][a][0])
+rng("PD", "2026-12-21 18:00", "2026-12-22 17:00"); rng("PW", "2026-12-13 18:00", "2026-12-18 17:00")
+rng("PM", "2026-11-01 18:00", "2026-11-30 17:00"); rng("US", "2026-12-22 09:30", "2026-12-22 16:00")
+rng("today", "2026-12-22 18:00", "2026-12-23 09:30"); rng("week", "2026-12-20 18:00", "2026-12-21 17:00")
 def bucket(t, iv):
     if iv == "1w": return (t - 4*86400000) // (7*86400000) * (7*86400000) + 4*86400000
     if iv == "1M":
@@ -94,9 +103,13 @@ with sync_playwright() as p:
     pg.fill("#levels-nq-price", "123"); pg.click("#levels-nq-set"); pump(1); print("bad:", pg.inner_text("#levels-nq-info"))
     pg.fill("#levels-nq-price", f"{c*41.4:.2f}"); pg.click("#levels-nq-set"); pump(1); pg.screenshot(path="shots/qqq_menu.png")
     print("QQQ", pg.inner_text("#levels-list").replace("\n", " | "))
+    pg.uncheck("input[data-g=va]"); pg.uncheck("input[data-g=night]"); pg.uncheck("input[data-g=asia]"); pg.click("[data-pop=levels-pop]")
+    pg.click("text=15m"); pump(8); pg.mouse.move(600, 500)
+    for _ in range(3): pg.mouse.wheel(0, 200); pump(1)
+    pg.screenshot(path="shots/chart.png")
     ph = b.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True); ph.route("https://fapi.binance.com/**", api); ph.route_web_socket("**/ws/**", ws)
     m = ph.new_page(); m.on("pageerror", lambda e: logs.append(f"phone: {e}")); m.goto(base + "/index.html"); m.evaluate("localStorage.setItem('tfc-lang','uk')"); m.reload(); pump(10)
-    m.select_option("#symbol", "QQQUSDT"); pump(8); m.click("[data-pop=levels-pop]"); pump(1); m.screenshot(path="shots/phone.png")
+    m.select_option("#symbol", "QQQUSDT"); pump(8); m.click("[data-pop=levels-pop]"); pump(1); m.screenshot(path="shots/phone.png"); m.click("[data-pop=levels-pop]"); pump(1); m.screenshot(path="shots/phone2.png")
     pg2 = ctx.new_page(); pg2.on("pageerror", lambda e: logs.append(f"cvd: {e}")); pg2.goto(base + "/cvd.html?s=QQQUSDT"); pump(5)
     print("cvd symbols", pg2.evaluate("[...document.querySelectorAll('select option')].map(o=>o.value)"))
     print("other paths", unk); print("\n".join(logs[:20]) or "no page errors"); b.close()
