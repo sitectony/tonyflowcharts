@@ -58,7 +58,7 @@ const store = {
 
 setTimeZone(loadTimeZone());
 const params = new URLSearchParams(location.search);
-const symbols = WEB ? WEB_SYMBOLS : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT"];
+const symbols = WEB ? WEB_SYMBOLS.filter((s) => s !== "QQQUSDT") : /* (NASDAQ: no other exchanges to compare) */ ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT"];
 let symbol = (params.get("s") || store.get("tfc-cvd-symbol", "BTCUSDT")).toUpperCase();
 if (!symbols.includes(symbol)) symbol = "BTCUSDT";
 let tf = store.get("tfc-cvd-tf", 5);

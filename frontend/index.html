@@ -228,7 +228,27 @@
       <!-- price alerts (TonyFlowCharts) -->
       <button id="cvd-open" class="btn" title="CVD by exchange in a separate window: Binance spot, Bybit, OKX, Coinbase, Hyperliquid">CVD &#8599;</button>
       <button id="walls-toggle" class="btn" title="Big limit orders (walls) of five exchanges on this chart, from the CVD window">Walls</button>
-      <button id="levels-btn" class="btn" title="Multi-day levels: yesterday's, last week's and last month's high and low, today's and this week's open">Levels</button>
+      <div class="split" id="levels-split">
+        <button id="levels-btn" class="btn" title="Levels of the last day, week, month and US session, named on the chart">Levels</button>
+        <button class="btn caret" data-pop="levels-pop" title="Which levels to show">&#9662;</button>
+        <div id="levels-pop" class="popover hidden">
+          <div class="pop-title">Levels</div>
+          <label class="row check" title="PDH, PDL: high and low of the last finished day, and today's open"><input type="checkbox" data-g="day" /> <span>Day: high, low, open</span></label>
+          <label class="row check" title="PWH, PWL: high and low of last week, and this week's open"><input type="checkbox" data-g="week" /> <span>Week: high, low, open</span></label>
+          <label class="row check" title="PMH, PML: high and low of last month"><input type="checkbox" data-g="month" /> <span>Month: high, low</span></label>
+          <label class="row check" title="The last finished US cash session, 9:30-16:00 New York time"><input type="checkbox" data-g="us" /> <span>US session: high, low, POC</span></label>
+          <label class="row check" title="Value area (70% of the volume) of the same US session"><input type="checkbox" data-g="va" /> <span>US session: VAH, VAL</span></label>
+          <label class="row check" title="ONH, ONL: from 18:00 to 9:30 New York time"><input type="checkbox" data-g="night" /> <span>Night: high, low</span></label>
+          <label class="row check" title="Asia 18:00-3:00, London 3:00-9:30 New York time"><input type="checkbox" data-g="asia" /> <span>Asia and London: high, low</span></label>
+          <div id="levels-nq" class="hidden">
+            <div class="pop-title">In NQ prices</div>
+            <div class="row"><input id="levels-nq-price" type="text" inputmode="decimal" placeholder="NQ now" /><button id="levels-nq-set" class="btn small">Set</button></div>
+            <div class="pop-note" id="levels-nq-info"></div>
+          </div>
+          <div class="pop-title">On the chart now</div>
+          <div id="levels-list"></div>
+        </div>
+      </div>
       <button id="journal-btn" class="btn" title="Trade journal: each trade with a picture of the chart, R and how you felt">Journal</button>
       <div class="split" id="al-split">
         <button id="al-open" class="btn" title="Price alerts: a sound (and Telegram) when live trades reach a level. Alt+A puts one at the cursor.">&#128276;&#xFE0E; Alerts<span id="al-count" class="al-count"></span></button>

@@ -17,9 +17,9 @@ import type { LivePlan, LiveStatus, Meta, SymbolInfo } from "../api";
 import { Blocked, WS_MARKET, WS_PUBLIC, blockedText, clockOffset, exchangeInfo, get, pausedFor, units, weight, weightBudget, weightUsed, type SymbolSpec } from "./binance";
 
 /** Symbols of the web version (tick sizes come from Binance). */
-export const WEB_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT"];
+export const WEB_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT", "QQQUSDT"];
 const FALLBACK: Record<string, [number, number]> = {
-  BTCUSDT: [0.1, 1], ETHUSDT: [0.01, 2], SOLUSDT: [0.01, 2], ZECUSDT: [0.01, 2], HYPEUSDT: [0.001, 3], LITUSDT: [0.0001, 4], "1000PEPEUSDT": [0.0000001, 7],
+  BTCUSDT: [0.1, 1], ETHUSDT: [0.01, 2], SOLUSDT: [0.01, 2], ZECUSDT: [0.01, 2], HYPEUSDT: [0.001, 3], LITUSDT: [0.0001, 4], "1000PEPEUSDT": [0.0000001, 7], QQQUSDT: [0.01, 2],
 };
 export const TIMEFRAMES = ["5s", "15s", "30s", "1m", "5m", "15m", "30m", "1h", "4h", "1d"];
 export const VERSION = "web-1";

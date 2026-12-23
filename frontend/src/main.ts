@@ -1813,7 +1813,7 @@ function fillSymbols() {
   const was = els.symbol.value;
   els.symbol.replaceChildren();
   const names = Object.keys(meta.symbols);
-  for (const s of names.filter((n) => !isLocal(n))) els.symbol.add(new Option(s, s));
+  for (const s of names.filter((n) => !isLocal(n))) els.symbol.add(new Option(s === "QQQUSDT" ? "NASDAQ (QQQ)" : s, s));
   const local = names.filter((n) => isLocal(n)).sort();
   if (local.length) {
     const g = document.createElement("optgroup");
@@ -2333,7 +2333,8 @@ init();
 }
 
 // ------------------------------------------------------------------ multi-day levels (TonyFlowCharts)
-initLevels([candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType>[], () => (document.getElementById("symbol") as HTMLSelectElement).value);
+initLevels([candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType>[], () => (document.getElementById("symbol") as HTMLSelectElement).value,
+  () => meta?.symbols[(document.getElementById("symbol") as HTMLSelectElement).value]);
 
 // ------------------------------------------------------------------ trade journal (TonyFlowCharts)
 initJournal(chart, () => (document.getElementById("symbol") as HTMLSelectElement).value,

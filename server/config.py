@@ -45,6 +45,8 @@ SYMBOLS = {
     "LITUSDT": {"tick": 0.0001, "precision": 4, "source": "binance", "point_value": 1, "tick_from_exchange": True},
     # PEPE trades on Binance futures in lots of 1000 PEPE (price per 1000 PEPE)
     "1000PEPEUSDT": {"tick": 0.0000001, "precision": 7, "source": "binance", "point_value": 1, "tick_from_exchange": True},
+    # NASDAQ-100 through the QQQ fund (a perpetual since April 2026)
+    "QQQUSDT": {"tick": 0.01, "precision": 2, "source": "binance", "point_value": 1, "tick_from_exchange": True},
 }
 # Symbols from trade files on your own disk are added to this at start and by the app's "Local data" dialog
 # (source "local", see local.py). point_value = money per 1.00 of price for one contract / coin.
