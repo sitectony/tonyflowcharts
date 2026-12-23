@@ -38,6 +38,28 @@ def agg(sym, iv):
             else: o[b] = list(v)
         cache[(sym, iv)] = [[t, *map(str, v), t + 1, str(v[4]*v[3]), 10, str(v[4]/2), str(v[4]*v[3]/2), "0"] for t, v in o.items()]
     return cache[(sym, iv)]
+STEP = 2000
+def tr(sym, i):
+    t = i * STEP; m = rows[sym].get(t // 60000 * 60000) or rows[sym][max(rows[sym])]
+    o, h, l, c, v = m; k = (t % 60000) // STEP; w = [o, h, l, c][min(3, k // 8)]
+    return {"a": i, "p": f"{w:.2f}", "q": f"{max(0.001, v/30):.3f}", "f": 0, "l": 0, "T": t, "m": bool(i % 3 == 0)}
+def ws(s):
+    st = s.url.split("/")[-1]; sym = st.split("@")[0].upper()
+    if "@aggTrade" not in st or sym not in rows: return
+    last = [int(time.time()*1000) // STEP]
+    socks.append((s, sym, last))
+socks = []
+def pump(sec):
+    end = time.time() + sec
+    while time.time() < end:
+        for s, sym, last in socks:
+            n = int(time.time()*1000) // STEP
+            while last[0] < n:
+                last[0] += 1; x = tr(sym, last[0]); x.update(e="aggTrade", E=x["T"], s=sym)
+                try: s.send(json.dumps(x))
+                except Exception: pass
+        pages[0].wait_for_timeout(300)
+pages = []
 unk = set()
 def api(route):
     u = urlparse(route.request.url); q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -47,6 +69,10 @@ def api(route):
         if "startTime" in q: a = [x for x in a if x[0] >= int(q["startTime"])]
         if "endTime" in q: a = [x for x in a if x[0] <= int(q["endTime"])]
         return ok(a[:n] if "startTime" in q else a[-n:])
+    if u.path.endswith("/aggTrades") and q.get("symbol") in rows:
+        n = int(q.get("limit", 500)); i = int(q["fromId"]) if "fromId" in q else -(-int(q["startTime"]) // STEP)
+        e = min(int(time.time()*1000), int(q.get("endTime", 9e15))) // STEP
+        return ok([tr(q["symbol"], k) for k in range(i, min(e + 1, i + n))])
     if u.path.endswith("/time"): return ok({"serverTime": int(time.time()*1000)})
     if u.path.endswith("/exchangeInfo"):
         return ok({"rateLimits": [], "symbols": [{"symbol": s, "status": "TRADING", "filters": [{"filterType": "PRICE_FILTER", "tickSize": tk}, {"filterType": "LOT_SIZE", "stepSize": "0.001"}]} for s, tk in (("BTCUSDT", "0.10"), ("QQQUSDT", "0.01"))]})
@@ -54,23 +80,23 @@ def api(route):
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 1300, "height": 900}); logs = []
-    ctx.route("https://fapi.binance.com/**", api)
-    pg = ctx.new_page(); pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
-    pg.goto(base + "/index.html"); pg.evaluate("localStorage.setItem('tfc-lang','uk')"); pg.reload(); time.sleep(12)
+    ctx.route("https://fapi.binance.com/**", api); ctx.route_web_socket("**/ws/**", ws)
+    pg = ctx.new_page(); pages.append(pg); pg.on("pageerror", lambda e: logs.append(f"pageerror: {e}"))
+    pg.goto(base + "/index.html"); pg.evaluate("localStorage.setItem('tfc-lang','uk')"); pg.reload(); pump(12)
     print("options", pg.evaluate("[...document.querySelectorAll('#symbol option')].map(o=>o.value+'|'+o.text)"))
-    pg.click("[data-pop=levels-pop]"); time.sleep(1); pg.screenshot(path="shots/btc.png")
+    pg.click("[data-pop=levels-pop]"); pump(1); pg.screenshot(path="shots/btc.png")
     print("BTC", pg.inner_text("#levels-list").replace("\n", " | "))
-    pg.keyboard.press("Escape"); pg.mouse.click(600, 600)
-    pg.select_option("#symbol", "QQQUSDT"); time.sleep(12); pg.screenshot(path="shots/qqq.png")
+    pg.click("[data-pop=levels-pop]")
+    pg.select_option("#symbol", "QQQUSDT"); pump(12); pg.screenshot(path="shots/qqq.png")
     pg.click("[data-pop=levels-pop]")
     for g in ("va", "night", "asia"): pg.check(f"input[data-g={g}]")
     c = rows["QQQUSDT"][max(rows["QQQUSDT"])][3]
-    pg.fill("#levels-nq-price", "123"); pg.click("#levels-nq-set"); time.sleep(1); print("bad:", pg.inner_text("#levels-nq-info"))
-    pg.fill("#levels-nq-price", f"{c*41.4:.2f}"); pg.click("#levels-nq-set"); time.sleep(1); pg.screenshot(path="shots/qqq_menu.png")
+    pg.fill("#levels-nq-price", "123"); pg.click("#levels-nq-set"); pump(1); print("bad:", pg.inner_text("#levels-nq-info"))
+    pg.fill("#levels-nq-price", f"{c*41.4:.2f}"); pg.click("#levels-nq-set"); pump(1); pg.screenshot(path="shots/qqq_menu.png")
     print("QQQ", pg.inner_text("#levels-list").replace("\n", " | "))
-    ph = b.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True); ph.route("https://fapi.binance.com/**", api)
-    m = ph.new_page(); m.on("pageerror", lambda e: logs.append(f"phone: {e}")); m.goto(base + "/index.html"); m.evaluate("localStorage.setItem('tfc-lang','uk')"); m.reload(); time.sleep(10)
-    m.select_option("#symbol", "QQQUSDT"); time.sleep(8); m.click("[data-pop=levels-pop]"); time.sleep(1); m.screenshot(path="shots/phone.png")
-    pg2 = ctx.new_page(); pg2.on("pageerror", lambda e: logs.append(f"cvd: {e}")); pg2.goto(base + "/cvd.html?s=QQQUSDT"); time.sleep(5)
+    ph = b.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True); ph.route("https://fapi.binance.com/**", api); ph.route_web_socket("**/ws/**", ws)
+    m = ph.new_page(); m.on("pageerror", lambda e: logs.append(f"phone: {e}")); m.goto(base + "/index.html"); m.evaluate("localStorage.setItem('tfc-lang','uk')"); m.reload(); pump(10)
+    m.select_option("#symbol", "QQQUSDT"); pump(8); m.click("[data-pop=levels-pop]"); pump(1); m.screenshot(path="shots/phone.png")
+    pg2 = ctx.new_page(); pg2.on("pageerror", lambda e: logs.append(f"cvd: {e}")); pg2.goto(base + "/cvd.html?s=QQQUSDT"); pump(5)
     print("cvd symbols", pg2.evaluate("[...document.querySelectorAll('select option')].map(o=>o.value)"))
     print("other paths", unk); print("\n".join(logs[:20]) or "no page errors"); b.close()

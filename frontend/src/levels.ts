@@ -16,7 +16,7 @@ const COLOR: Record<Group, string> = {
 
 async function klines(symbol: string, interval: string, limit: number, more: Record<string, number> = {}): Promise<Bar[]> {
   const w = limit > 1000 ? 10 : limit > 500 ? 5 : limit >= 100 ? 2 : 1;
-  const r = await get<string[][]>("/fapi/v1/klines", { symbol, interval, limit, ...more }, w, true);
+  const r = await get<string[][]>("/fapi/v1/klines", { symbol, interval, limit, ...more }, w); // (ahead of the background filling of trades)
   return r.map((k) => ({ t: Number(k[0]), o: Number(k[1]), h: Number(k[2]), l: Number(k[3]), c: Number(k[4]), v: Number(k[5]) }));
 }
 const read = <T>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d; } catch { return d; } };
@@ -32,6 +32,8 @@ export function initLevels(series: ISeriesApi<SeriesType>[], symbol: () => strin
   let nq = read<{ k: number; at: number } | null>("tfc-nq", null);
   let lines: [ISeriesApi<SeriesType>, IPriceLine][] = [];
   let levels: Level[] = [];
+  let parts: Level[][] = [[], [], []];
+  let loadedFor = "";
   let turn = 0;
 
   const inNq = (p: number) => (nq && symbol() === NASDAQ ? Math.round(p * nq.k * 4) / 4 : null);
@@ -71,16 +73,17 @@ export function initLevels(series: ISeriesApi<SeriesType>[], symbol: () => strin
     const sym = symbol(), me = ++turn;
     if (!on || !sym || !/USDT$/.test(sym)) { levels = []; draw(); return; }
     const cme = sym === NASDAQ, now = Date.now(), cash = lastCash(now, cme);
-    const safe = (p: Promise<Level[]>) => p.catch(() => null); // one part failing does not take the others along
-    const parts = await Promise.all([
-      safe(cme ? klines(sym, "1h", 1500).then((b) => cmeLevels(b, now)) : utcLevels(sym)),
-      safe(cash ? klines(sym, "1m", 400, { startTime: cash[0], endTime: cash[1] - 1 }).then((b) => sessionLevels(b, spec()?.tick ?? 0.01)) : Promise.resolve([])),
-      safe(klines(sym, "5m", 1500).then((b) => nightLevels(b, now, cme))),
-    ]);
-    if (me !== turn || sym !== symbol()) return;
-    if (parts.every((p) => p === null)) return; // no network: keep what is there, try again later
-    levels = parts.flatMap((p) => p ?? []);
-    draw();
+    // each part is shown as soon as it is there; one failing keeps what it had and does not hold up the others
+    if (sym !== loadedFor) { parts = [[], [], []]; loadedFor = sym; }
+    const put = (i: number, p: Promise<Level[]>) => p.then((l) => {
+      if (me !== turn || sym !== symbol()) return;
+      parts[i] = l;
+      levels = parts.flat();
+      draw();
+    }).catch(() => { /* no answer: try again later */ });
+    put(0, cme ? klines(sym, "1h", 1500).then((b) => cmeLevels(b, now)) : utcLevels(sym));
+    if (cash) put(1, klines(sym, "1m", 400, { startTime: cash[0], endTime: cash[1] - 1 }).then((b) => sessionLevels(b, spec()?.tick ?? 0.01)));
+    put(2, klines(sym, "5m", 1500).then((b) => nightLevels(b, now, cme)));
   };
   const utcLevels = async (sym: string): Promise<Level[]> => {
     const [m, w, d] = await Promise.all([klines(sym, "1M", 2), klines(sym, "1w", 2), klines(sym, "1d", 2)]);
