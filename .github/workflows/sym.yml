@@ -1,0 +1,28 @@
+name: sym
+on: {push: {branches: [zero]}}
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'P'
+          import urllib.request,re,zipfile,io,datetime as D
+          out=[];m=""
+          while True:
+              u="https://s3-ap-northeast-1.amazonaws.com/data.binance.vision?delimiter=/&prefix=data/futures/um/daily/klines/"+("&marker="+m if m else "")
+              x=urllib.request.urlopen(u).read().decode()
+              out+=re.findall(r"<Prefix>data/futures/um/daily/klines/([^/<]+)/</Prefix>",x)
+              n=re.search(r"<NextMarker>(.*?)</NextMarker>",x)
+              if not n: break
+              m=n[1]
+          print("OUT total",len(out)); c=[s for s in out if re.search(r"NDX|NAS|QQQ|US100|NQ|SPX|SPY|US500|TECH",s)]
+          print("OUT",c)
+          for s in c:
+              for i in (1,2,3,4,30):
+                  d=D.date.today()-D.timedelta(days=i)
+                  try:
+                      z=zipfile.ZipFile(io.BytesIO(urllib.request.urlopen(f"https://data.binance.vision/data/futures/um/daily/klines/{s}/1m/{s}-1m-{d}.zip").read()))
+                      r=[l.split(",") for l in z.read(z.namelist()[0]).decode().splitlines() if l[0].isdigit()]
+                      print("OUT",s,d,"last",r[-1][4],"quote vol $M",round(sum(float(q[7]) for q in r)/1e6,2),"trades",sum(int(q[8]) for q in r),"empty minutes",sum(q[8]=="0" for q in r))
+                  except Exception as e: print("OUT",s,d,e)
+          P
