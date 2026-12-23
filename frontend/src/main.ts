@@ -2,6 +2,7 @@ import { WallsPrimitive, type WallsData } from "./cvd/walls";
 import { langSwitch, translatePage } from "./i18n";
 import { initJournal } from "./journal";
 import { initLevels } from "./levels";
+import { initZero } from "./zero";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -2331,6 +2332,13 @@ init();
   setInterval(sync, 2000);
   sync();
 }
+
+// ------------------------------------------------------------------ zero prints (TonyFlowCharts)
+initZero(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Time>[], () => {
+  const info = meta?.symbols[state.symbol];
+  return replay && candles && info && fpCtrl.ctx?.symbol === state.symbol
+    ? { engine: replay.engine, bars: candles, tf: fpCtrl.ctx.tfSeconds, tick: info.tick, precision: info.precision, symbol: state.symbol } : null;
+});
 
 // ------------------------------------------------------------------ multi-day levels (TonyFlowCharts)
 initLevels([candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType>[], () => (document.getElementById("symbol") as HTMLSelectElement).value,
