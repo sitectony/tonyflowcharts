@@ -11,8 +11,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" />
     <title>TonyFlowCharts</title>
-    <script type="module" crossorigin src="./assets/main-TpCMiBXC.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/tz-q5Z_0Kb8.js">
+    <script type="module" crossorigin src="./assets/main-qcZw9XDA.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/tz-PdhVt7NN.js">
     <link rel="stylesheet" crossorigin href="./assets/main-PBoRszqe.css">
   </head>
   <body>
@@ -59,6 +59,13 @@
                 <option value="4">400%</option>
               </select>
             </label>
+            <div class="pop-title">Zero prints</div>
+            <label class="row check" title="Prices inside a candle where one side did not trade at all: green = nobody sold, purple = nobody bought. A zone ends when the price comes back to it. Works on plain candles too."><input type="checkbox" id="zero-on" /> <span>Show zero prints</span></label>
+            <label class="row" title="How big a hole must be to be shown"><span>How many</span>
+              <select id="zero-amount"><option value="few">Few, big ones</option><option value="medium">Medium</option><option value="many">Many</option></select>
+            </label>
+            <label class="row check"><input type="checkbox" id="zero-tested" /> <span>Also those the price came back to</span></label>
+            <div class="pop-note" id="zero-info"></div>
           </div>
         </div>
 
