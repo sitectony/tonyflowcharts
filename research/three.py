@@ -40,13 +40,13 @@ def paths(H, L, C, i, sd, e, risk):
     for B in (1, 2, 3):   # stop to the entry after +B, target 10
         a = f(up >= B)
         if a >= s: o[f"be{B}"] = -1 if s < 10**6 else end; continue
-        z = a + 1 + f(dn[a+1:] >= 0); j = f(up >= 10); o[f"be{B}"] = 10 if j < z else 0 if z < 10**6 else end
+        z = a + 1 + f(dn[a+1:] >= 0); j = f(up >= 10); o[f"be{B}"] = 10 if j < min(z, 10**6) else 0 if z < 10**6 else end
     # a third at 2R, a third at 5R, the rest up to 20R; stop to the entry after 2R
     a = f(up >= 2)
     if a >= s: o["scale"] = -1 if s < 10**6 else end
     else:
         z = a + 1 + f(dn[a+1:] >= 0); r = 2 / 3
-        for K in (5, 20): j = f(up >= K); r += (K if j < z else 0 if z < 10**6 else end) / 3
+        for K in (5, 20): j = f(up >= K); r += (K if j < min(z, 10**6) else 0 if z < 10**6 else end) / 3
         o["scale"] = r
     o["mfe"] = float(up[:s+1].max()) if s < 10**6 else float(up.max()); o["stopped"] = s if s < 10**6 else -1
     return o
@@ -74,9 +74,13 @@ for sym in ("BTCUSDT", "ETHUSDT", "SOLUSDT", "HYPEUSDT", "ZECUSDT"):
                 S += [(i, sd) for i in np.flatnonzero(a & ~np.r_[False, a[:-1]]) if i > N + 60]
             return sorted(S)
         one = {s: 1 for s in sig(1, 1, 0, 0)} if tf > 1 else None
-        for N, vol, shr, oig, od in ((1, 1, 0, 0, 1), (1, 1.5, .05, .05, 1), (1, 2, .1, .1, 1), (1, 3, .1, .1, 1), (1, 3, .1, .2, 1), (2, 1, 0, 0, 1), (2, 1, .05, .05, 1), (2, 1.5, .05, .1, 1), (3, 0, 0, 0, 1), (3, .8, 0, .05, 1), (1, 2, .1, .1, -1), (1, 3, .1, .2, -1)):
-            rows, base, busy = [], [], {1: 0, -1: 0}
-            for i, sd in sig(N, vol, shr, oig, od):
+        PR = {"usual": (1, .05, .05), "strong": (1.5, .05, .1), "very": (3, .1, .2)}
+        for (pn, (vol, shr, oig)), N, od in [(p, N, od) for od in (1, -1) for p in PR.items() for N in (1, 2, 3)]:
+            if od < 0 and N == 3: continue
+            if not ((tf, N) in ((1, 1), (1, 2), (1, 3), (5, 1), (5, 2), (15, 1), (15, 2)) and (od > 0 or N == 1)):
+                S = sig(N, vol, shr, oig, od); print("OUT", f"FREQ {sym} {tf}m N{N} {pn} {od} {len(S)/(nd*(0.2 if tf==1 else 1)):.2f}"); continue
+            rows, base, busy = [], [], {1: 0, -1: 0}; S = sig(N, vol, shr, oig, od); print("OUT", f"FREQ {sym} {tf}m N{N} {pn} {od} {len(S)/(nd*(0.2 if tf==1 else 1)):.2f}")
+            for i, sd in S:
                 m = int((end[i] - T[0]) // 60000)
                 if m < 1000 or m >= len(T) - MAXM or m < busy[sd]: continue
                 e = c[i]; stop = (l[i-N+1] if sd > 0 else h[i-N+1]) - sd * e * 1e-4; risk = (e - stop) * sd
@@ -92,4 +96,4 @@ for sym in ("BTCUSDT", "ETHUSDT", "SOLUSDT", "HYPEUSDT", "ZECUSDT"):
                 rows.append(x); busy[sd] = m + 30
                 for _ in range(2 if len(rows) > 1500 else 5):
                     z = int(np.clip(m + rng.integers(-7 * 1440, 7 * 1440), 1000, len(T) - MAXM - 1)); base.append(paths(H, L, C, z, sd, C[z-1], risk / e * C[z-1]))
-            show(f"{sym} {tf}m N{N} vol{vol} dl{shr} oi{'+' if od > 0 else '-'}{oig}", rows, base, nd * (0.2 if tf == 1 else 1))
+            show(f"{sym} {tf}m N{N} {pn} x oi{'+' if od > 0 else '-'}", rows, base, nd * (0.2 if tf == 1 else 1))
