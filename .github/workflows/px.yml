@@ -1,0 +1,12 @@
+name: px
+on: {push: {branches: [px]}}
+permissions: {contents: write}
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir o && cd o
+          for i in $(seq 1 15); do d=$(date -u -d "-$i day" +%F); curl -sfO https://data.binance.vision/data/futures/um/daily/klines/BTCUSDT/1m/BTCUSDT-1m-$d.zip || echo "OUT missing $d"; done
+          ls; git init -q -b px-data; git add -A; git -c user.name=b -c user.email=b@b commit -qm px
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} px-data
