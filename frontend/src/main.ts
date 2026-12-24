@@ -3,6 +3,7 @@ import { langSwitch, translatePage } from "./i18n";
 import { initJournal } from "./journal";
 import { initLevels } from "./levels";
 import { initZero } from "./zero";
+import { initScan } from "./scan";
 import { WEB_DAYS_BACK } from "./web/service";
 import { initStorePanel } from "./web/storePanel";
 import { WEB } from "./mode";
@@ -2343,6 +2344,19 @@ initZero(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Ti
   const info = meta?.symbols[state.symbol];
   return replay && candles && info && fpCtrl.ctx?.symbol === state.symbol
     ? { engine: replay.engine, bars: candles, tf: fpCtrl.ctx.tfSeconds, tick: info.tick, precision: info.precision, symbol: state.symbol } : null;
+});
+
+// ------------------------------------------------------------------ absorption signals on several coins (TonyFlowCharts)
+initScan(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Time>[], {
+  notify: (text, lead) => alerts?.signal(text, lead),
+  symbol: () => state.symbol,
+  tf: () => candlesTf,
+  precision: (sym) => meta?.symbols[sym]?.precision ?? 2,
+  open: (sym, tf) => {
+    if (![...els.symbol.options].some((o) => o.value === sym)) return;
+    changeTimeframe(tf);
+    if (state.symbol !== sym) { els.symbol.value = sym; els.symbol.dispatchEvent(new Event("change")); }
+  },
 });
 
 // ------------------------------------------------------------------ multi-day levels (TonyFlowCharts)
