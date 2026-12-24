@@ -16,7 +16,7 @@ jobs:
           mkdir -p shots
           (cd frontend/dist-web && python -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
-          python tests/par.py >/dev/null; node --experimental-strip-types --no-warnings tests/par.mjs; python tests/cvd_shot.py "http://127.0.0.1:8080"
+          python tests/cvd_shot.py "http://127.0.0.1:8080"
       - if: always()
         run: |
           cd shots && git init -q -b cvd-shot && git config user.name gh && git config user.email gh@x

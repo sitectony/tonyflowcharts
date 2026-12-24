@@ -4,6 +4,7 @@ const M = 60_000, T = 1_700_000_100_000 - (1_700_000_100_000 % (15 * M)), N = 10
 const flat = (n) => Array.from({ length: n }, (_, i) => ({ t: T + i * M, o: 100, h: 100.05, l: 99.95, c: 100 + (i % 2 ? 0.01 : -0.01), v: 10, b: 5 }));
 const oi = (ms) => 1000 + (ms - T) / M * 0.2;               // +0.1% in 5 minutes
 const mins = flat(N);
+mins[N - 500].l = 99.5; // the low of the 12 hours before: not reached by the run
 mins.push({ t: T + N * M, o: 100, h: 100.12, l: 99.9, c: 100.1, v: 20, b: 8 }, { t: T + (N + 1) * M, o: 100.1, h: 100.25, l: 100.05, c: 100.2, v: 20, b: 8 });
 const g = detect(mins, 1, 2, "usual", 1, oi);
 assert(g && g.long && g.n === 2 && Math.abs(g.stop - 99.9 + 0.01) < 0.001 && g.delta < 0 && !g.swept);

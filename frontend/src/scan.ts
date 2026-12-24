@@ -287,5 +287,6 @@ export function initScan(chart: IChartApi, series: ISeriesApi<SeriesType, Time>[
     }) };
     s.attachPrimitive({ paneViews: () => [view], updateAllViews: () => { /* drawn from the current state */ } });
   }
+  btn.addEventListener("click", (e) => { e.stopPropagation(); document.querySelector<HTMLButtonElement>('[data-pop="sig-pop"]')?.click(); });
   fill();
 }

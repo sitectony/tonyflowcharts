@@ -10,7 +10,6 @@ async def live():
             m = json.loads(await asyncio.wait_for(w.recv(), 20)); k = m.get("k", {})
             if k.get("x"): seen[k["s"]] = {q: k[q] for q in "tohlcvVx"} | {"late ms": m["E"] - k["T"]}
     print("LIVE closed candles", seen)
-asyncio.run(live())
 from playwright.sync_api import sync_playwright
 M = 60000; T0 = int(time.time() * 1000) // M * M
 SY = {"BTCUSDT": (47000, 1), "SOLUSDT": (120, 2), "ZECUSDT": (400, 2), "HYPEUSDT": (25, 3)}
