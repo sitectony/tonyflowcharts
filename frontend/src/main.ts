@@ -2350,7 +2350,7 @@ initZero(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Ti
 // ------------------------------------------------------------------ absorption signals on several coins (TonyFlowCharts)
 initScan(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Time>[], {
   notify: (text, lead) => alerts?.signal(text, lead),
-  symbol: () => state.symbol,
+  symbol: () => els.symbol.value, // (asked before the page's state is there)
   tf: () => candlesTf,
   precision: (sym) => meta?.symbols[sym]?.precision ?? 2,
   open: (sym, tf) => {
