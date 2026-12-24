@@ -239,7 +239,7 @@ const UK: Record<string, string> = {
   "saved only": "лише збережене", "saved trades only": "лише збережені угоди", "4 days": "4 дні",
   "Signals": "Сигнали", "Absorption signals": "Сигнали поглинання", "Absorption signals on several coins at once, also to Telegram": "Сигнали поглинання одразу по кількох монетах, також у Telegram",
   "Watch and send alerts": "Стежити й надсилати сповіщення", "1 candle": "1 свічка", "2 in a row": "2 підряд", "3 in a row": "3 підряд",
-  "usual": "звичайні", "very strong": "дуже сильні", 
+  "usual": "звичайні", "strong": "сильні", "very strong": "дуже сильні", 
   "How many absorbed candles in a row": "Скільки поглинутих свічок підряд",
   "How strong each candle must be: volume against the usual one, one-sided delta, change of open interest": "Наскільки сильною має бути кожна свічка: об'єм проти звичайного, перекіс дельти, зміна відкритого інтересу",
   "rises: new positions absorbed": "росте: поглинають нові позиції", "falls: closing, liquidations": "падає: закриття, ліквідації", "both": "обидва",

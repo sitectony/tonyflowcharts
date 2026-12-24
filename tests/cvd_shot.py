@@ -57,17 +57,12 @@ with sync_playwright() as p:
     b = p.chromium.launch(); logs = []
     c = b.new_context(viewport={"width": 1400, "height": 950}); c.route("https://fapi.binance.com/**", api); c.route("https://api.telegram.org/**", tgr); c.route_web_socket("**/ws/**", ws)
     c.add_init_script("if(!localStorage.getItem('tfc-lang')){localStorage.setItem('tfc-lang','uk');localStorage.setItem('tfc-telegram','{\"token\":\"1:x\",\"chat\":\"5\"}')}")
-    def page(n):
-        g = c.new_page(); pages.append(g); g.on("pageerror", lambda e: logs.append(f"{n}: {e}")); g.on("dialog", lambda d: d.accept()); g.goto(base + "/index.html"); return g
-    one = page("one"); pump(5); print("INFO off", one.evaluate("document.getElementById('sig-info').textContent"))
-    one.click("#sig-btn"); pump(1); one.check("#sig-on"); pump(8); print("INFO on:", one.inner_text("#sig-info"), "|", one.inner_text("#sig-rate")); one.screenshot(path="shots/menu.png")
-    two = page("two"); pump(6); two.click("#sig-btn"); pump(1); print("INFO two:", two.inner_text("#sig-info"), "on", two.is_checked("#sig-on"))
-    pump(max(0, T0 / 1000 + 8 * 60 + 8 - time.time())); print("TG", len(tg)); [print("---\n" + x) for x in tg]
-    print("TOAST two:", two.evaluate("document.getElementById('al-toast').textContent")[:60]); two.screenshot(path="shots/two.png")
-    pump(62); print("SCORE", two.inner_text("#sig-score"), "| LIST", two.inner_text("#sig-list").replace("\n", " "))
-    two.click(".sig-row input"); pump(1); print("SCORE took", one.inner_text("#sig-score") if one.is_visible("#sig-score") else one.evaluate("document.getElementById('sig-score').textContent"))
-    two.click(".sig-row >> nth=1 >> button"); pump(8); print("symbol", two.evaluate("document.getElementById('symbol').value")); two.screenshot(path="shots/chart.png")
-    n = len(tg); one.close(); pages.remove(one); pump(12); print("INFO two after one closed:", two.evaluate("document.getElementById('sig-info').textContent"), "new messages", len(tg) - n)
-    m = b.new_context(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True); m.route("https://fapi.binance.com/**", api); m.route_web_socket("**/ws/**", ws); m.add_init_script("localStorage.setItem('tfc-lang','uk')")
-    g = m.new_page(); pages.append(g); g.goto(base + "/index.html"); pump(5); print("phone button visible", g.is_visible("#sig-btn")); g.evaluate("document.getElementById('sig-btn').click()"); pump(1); g.screenshot(path="shots/phone.png")
+    now = T0
+    seed = [dict(id=f"x{k}", sym="BTCUSDT", tf=1, n=2, long=k % 2 == 0, t=now - (30 - 8 * k) * M, price=47000, stop=46990 if k % 2 == 0 else 47010, oi=.1, delta=-1e5, vol=1.5, swept=k == 2, best=[4.2, .4, 11.5][k], end="stop", seen=now) for k in range(3)]
+    ini = "localStorage.setItem('tfc-lang','uk');localStorage.setItem('tfc-scan-log','" + json.dumps(seed) + "')"
+    for n, o in (("chart", dict(viewport={"width": 1400, "height": 950})), ("phone", dict(viewport={"width": 390, "height": 800}, is_mobile=True, has_touch=True))):
+        m = b.new_context(**o); m.route("https://fapi.binance.com/**", api); m.route_web_socket("**/ws/**", ws); m.add_init_script(ini)
+        g = m.new_page(); pages.append(g); g.on("pageerror", lambda e: logs.append(str(e))); g.goto(base + "/index.html"); pump(8); g.screenshot(path=f"shots/{n}.png")
+        g.click("#sig-btn"); pump(1); g.screenshot(path=f"shots/{n}_menu.png"); print(n, g.inner_text("#sig-score"))
+        if n == "phone": g.evaluate("document.querySelector('[data-pop=settings-pop]').click()"); pump(1); g.screenshot(path="shots/phone_settings.png")
     print("ERR", "\n".join(logs) or "none"); b.close()

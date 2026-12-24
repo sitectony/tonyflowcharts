@@ -334,8 +334,9 @@ function fitPopover(pop: HTMLElement) {
   const r = pop.getBoundingClientRect();
   if (!r.width || !pop.offsetWidth) return; // (not shown)
   const zoom = r.width / pop.offsetWidth, m = 8;
+  const width = Math.min(innerWidth, document.documentElement.clientWidth); // (phones widen innerWidth when something sticks out)
   let dx = 0;
-  if (r.right > innerWidth - m) dx = innerWidth - m - r.right;
+  if (r.right > width - m) dx = width - m - r.right;
   if (r.left + dx < m) dx = m - r.left;
   if (dx) pop.style.translate = `${dx / zoom}px 0`;
   const room = innerHeight - r.top - m;
