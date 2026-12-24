@@ -15,7 +15,7 @@ M = 60000; T0 = int(time.time() * 1000) // M * M
 SY = {"BTCUSDT": (47000, 1), "SOLUSDT": (120, 2), "ZECUSDT": (400, 2), "HYPEUSDT": (25, 3)}
 reads = {}; tg = []; socks = []; pages = []; REQ = []
 def bar(s, t):
-    p, dp = SY.get(s, (100, 2)); i = (t - T0) // M
+    p, dp = SY.get(s, (100, 2)); i = (t - T0) // M - 5
     if s in ("HYPEUSDT", "ZECUSDT") and i >= 1 and i <= 2:            # two candles: up for HYPE, down for ZEC
         d = 1 if s == "HYPEUSDT" else -1; o = p * (1 + d * .002 * (i - 1)); c = p * (1 + d * .002 * i)
         return dict(o=o, c=c, h=max(o, c) * 1.0003, l=min(o, c) * .9997, v=2000.0, V=700.0 if d > 0 else 1300.0)
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     one = page("one"); pump(5); print("INFO off", one.evaluate("document.getElementById('sig-info').textContent"))
     one.click("#sig-btn"); pump(1); one.check("#sig-on"); pump(8); print("INFO on:", one.inner_text("#sig-info"), "|", one.inner_text("#sig-rate")); one.screenshot(path="shots/menu.png")
     two = page("two"); pump(6); two.click("#sig-btn"); pump(1); print("INFO two:", two.inner_text("#sig-info"), "on", two.is_checked("#sig-on"))
-    pump(max(0, T0 / 1000 + 3 * 60 + 8 - time.time())); print("TG", len(tg)); [print("---\n" + x) for x in tg]
+    pump(max(0, T0 / 1000 + 8 * 60 + 8 - time.time())); print("TG", len(tg)); [print("---\n" + x) for x in tg]
     print("TOAST two:", two.evaluate("document.getElementById('al-toast').textContent")[:60]); two.screenshot(path="shots/two.png")
     pump(62); print("SCORE", two.inner_text("#sig-score"), "| LIST", two.inner_text("#sig-list").replace("\n", " "))
     two.click(".sig-row input"); pump(1); print("SCORE took", one.inner_text("#sig-score") if one.is_visible("#sig-score") else one.evaluate("document.getElementById('sig-score').textContent"))

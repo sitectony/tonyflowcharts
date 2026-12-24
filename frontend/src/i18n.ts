@@ -247,7 +247,7 @@ const UK: Record<string, string> = {
   "Only after the 12-hour high or low was taken": "Лише після зняття хаю чи лоу 12 годин",
   "Only when in the last 3 hours the price went beyond the low (for shorts: the high) of the 12 hours before, and came back": "Лише якщо за останні 3 години ціна сходила за лоу (для шорта: хай) попередніх 12 годин і повернулась",
   "What happened after them": "Що було після них", "Clear the list": "Очистити список",
-  "Works while a tab of the chart is open. Sound and Telegram are set in Alerts.": "Працює, поки відкрита вкладка графіка. Звук і Telegram налаштовуються в «Алертах».",
+  "Works while a tab of the chart is open; 1-minute signals start about 5 minutes after it opens. Sound and Telegram are set in Alerts.": "Працює, поки відкрита вкладка графіка; хвилинні сигнали починаються приблизно через 5 хвилин після відкриття. Звук і Telegram налаштовуються в «Алертах».",
   "new shorts absorbed": "поглинають нові шорти", "new longs absorbed": "поглинають нові лонги",
   "selling absorbed, positions closing": "поглинають продажі, позиції закриваються", "buying absorbed, positions closing": "поглинають покупки, позиції закриваються",
   "{n} candles in a row": "{n} свічки підряд", "delta": "дельта", "volume": "об'єм",
