@@ -135,6 +135,10 @@ select:focus, input:focus { border-color: var(--accent); }
   padding: 10px 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5);
   display: flex; flex-direction: column; gap: 9px;
 }
+#settings-pop { width: 340px; max-width: calc(100vw - 16px); }
+#store-list { font-variant-numeric: tabular-nums; }
+#store-list .row { padding: 1px 0; }
+#store-list b { font-weight: 500; }
 #levels-pop { width: 290px; }
 #levels-list { font-variant-numeric: tabular-nums; }
 #levels-list .row { justify-content: space-between; padding: 1px 0; }
