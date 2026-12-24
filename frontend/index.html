@@ -335,6 +335,14 @@
           <div class="row"><span>Text size</span><select id="text-size" title="Size of all text in the app (saved in this browser)"></select></div>
           <div class="row"><span>Time zone</span><select id="time-zone" title="The time zone the chart shows times in (saved in this browser). Days, daily VWAP and daily profiles still start at 00:00 UTC."></select></div>
           <div class="pop-note">Saved in this browser.</div>
+          <div id="store-panel" class="hidden">
+            <div class="pop-title">History on this computer</div>
+            <label class="row" title="Downloaded trades are kept in this browser: a reopened or duplicated tab takes them from here instead of downloading them again"><span>Keep trades</span>
+              <select id="store-keep"><option value="0">do not keep</option><option value="1">today and 1 day</option><option value="3">today and 3 days</option><option value="5">today and 5 days</option></select></label>
+            <div id="store-list"></div>
+            <div class="row"><button id="store-clear" class="btn small" title="Delete all kept trades of all symbols. Open interest stays.">Delete kept trades</button></div>
+            <div class="pop-note">New trades are added only while a tab of the chart is open. Time when it was closed is shown from 1-minute candles until you fill it.</div>
+          </div>
         </div>
       </div>
       <!-- narrow windows: the toolbar in two tidy rows (this break), on small screens the second row folds away -->
@@ -353,6 +361,7 @@
       <span id="lv-fill-group" class="lv-fill-group">
       <label class="field" title="How far back footprints, big trades and profiles are filled in trade by trade. Older time shows 1-minute candles only."><span>Fill last</span>
         <select id="lv-fill">
+          <option value="0">saved only</option>
           <option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option>
           <option value="8">8 hours</option><option value="12">12 hours</option><option value="24">24 hours</option>
           <option value="all">whole gap</option>

@@ -116,7 +116,7 @@ export function readUrl(): Partial<ViewState> {
   if (dw !== undefined && [60, 300, 900, 3600].includes(dw)) out.dw = dw;
   const ld = num("ld");
   if (ld !== undefined && ld >= 0 && ld <= 30) out.ld = Math.round(ld);
-  if (p.has("lfh")) { const v = p.get("lfh"); out.lfh = v === "all" ? null : Math.max(0, Math.min(48, Number(v) || 4)); }
+  if (p.has("lfh")) { const v = p.get("lfh"); out.lfh = v === "all" ? null : Math.max(0, Math.min(48, v === "0" ? 0 : Number(v) || 4)); }
   const rp = num("rp");
   if (rp !== undefined && rp > 0) out.rp = rp;
   const rs = num("rs");

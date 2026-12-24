@@ -7,6 +7,8 @@
  *  - "run start" = the whole minute the page connected. Trades from it on are kept in memory ("mem");
  *  - time before it is shown from Binance's 1-minute candles first, then filled with single trades backwards
  *    (the last N hours, chosen in the live bar), so footprints and big trades appear there too;
+ *  - trades are kept on this computer (store.ts): what is there already is shown at once and never downloaded again.
+ *    Of several tabs with one symbol, one writes the stream and one at a time downloads; the others read along;
  *  - the order book (for the DOM ladder) follows Binance's depth stream with the official resync procedure.
  *
  * The chart code talks to this through the same messages and answers as with the server (see live.ts), so the
@@ -15,6 +17,7 @@
 import { slicesFromTrades, type Feed, type Minutes, type Trade } from "../engine";
 import type { LivePlan, LiveStatus, Meta, SymbolInfo } from "../api";
 import { Blocked, WS_MARKET, WS_PUBLIC, blockedText, clockOffset, exchangeInfo, get, pausedFor, units, weight, weightBudget, weightUsed, type SymbolSpec } from "./binance";
+import { Trades, alone, listBlocks, onNews, prune, readBlock, sameBlock, storing, writeBlock, type Block } from "./store";
 
 /** Symbols of the web version (tick sizes come from Binance). */
 export const WEB_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "ZECUSDT", "HYPEUSDT", "LITUSDT", "1000PEPEUSDT", "QQQUSDT"];
@@ -28,6 +31,9 @@ const DAY = 86_400_000, MIN = 60_000;
 const BATCH_MS = 100;        // new trades go to the chart this often
 const HOLD_MS = 250;         // the last millisecond waits this long for more fills of the same order
 const STALE_MS = 5 * MIN;    // back after this long without data (a phone that slept): start over instead of catching up
+const SAVE_MS = 15_000;      // the stream is written to this computer this often
+const BLOCK = 10_000;        // trades per stored block
+const SMALL_GAP = 10 * MIN;
 const STRENGTHS = { low: 0.05, medium: 0.01, strong: 0.005 };
 const FLOOR_PCT = 0.1;
 
@@ -45,30 +51,6 @@ export async function webMeta(): Promise<Meta> {
       : { tick: FALLBACK[s][0], precision: FALLBACK[s][1], source: "binance", point_value: 1 };
   }
   return { symbols, timeframes: TIMEFRAMES, version: VERSION };
-}
-
-// ------------------------------------------------------------------ trades in memory
-/** Growable columns of trades in id order. */
-class Trades {
-  id = new Float64Array(4096); T = new Float64Array(4096); p = new Float64Array(4096); q = new Float64Array(4096); m = new Uint8Array(4096);
-  len = 0;
-  push(id: number, T: number, p: number, q: number, m: number) {
-    if (this.len === this.id.length) {
-      const n = this.len * 2;
-      const grow = <A extends Float64Array | Uint8Array>(a: A, make: (n: number) => A) => { const b = make(n); b.set(a); return b; };
-      this.id = grow(this.id, (k) => new Float64Array(k)); this.T = grow(this.T, (k) => new Float64Array(k));
-      this.p = grow(this.p, (k) => new Float64Array(k)); this.q = grow(this.q, (k) => new Float64Array(k));
-      this.m = grow(this.m, (k) => new Uint8Array(k));
-    }
-    const i = this.len++;
-    this.id[i] = id; this.T[i] = T; this.p[i] = p; this.q[i] = q; this.m[i] = m;
-  }
-  /** First index with time >= t (times are in order, as ids are). */
-  lower(t: number) {
-    let lo = 0, hi = this.len;
-    while (lo < hi) { const k = (lo + hi) >> 1; if (this.T[k] < t) lo = k + 1; else hi = k; }
-    return lo;
-  }
 }
 
 interface Raw { a: number; p: string; q: string; T: number; m: boolean }
@@ -120,8 +102,9 @@ class Service {
   // filling older time with single trades (backwards from runT0)
   rangeFrom = 0;                          // ms: the live view starts here (a UTC midnight)
   fillHours: number | null = 1;
-  fill: Trades[] = [];                    // blocks, oldest first
-  fillA = 0;                              // ms: every trade in [fillA, runT0) is in `fill`
+  private blocks: Block[] = [];           // older trades: stored on this computer, or in memory only
+  private runsCache: Block[] | null = null;
+  private atStart = false;                // Binance has nothing older
   private filling = false;
   private fillSpeed = 0;                  // market ms filled per device ms
   private lastAnnounce = 0;
@@ -130,6 +113,13 @@ class Service {
   private queue: Raw[] = [];
   private draining = false;
   private started = false;               // the first trades of the run start minute are in
+  private series = "";                   // name of this symbol's trades in the store
+  private leader = false;                // this tab writes the stream
+  private release: (() => void) | null = null;
+  private savedTo = 0;                    // mem[0..savedTo) is stored
+  private tail: Block | null = null;      // the last block written, while it still grows
+  private saving: Promise<void> = Promise.resolve();
+  private offNews: (() => void) | null = null;
   private socks = new Set<WebSocketLike>();
   private timers: number[] = [];
   book: DepthBook | null = null;
@@ -147,7 +137,16 @@ class Service {
     this.spec = spec;
     this.offset = await clockOffset();
     this.openStream();
-    this.runT0 = this.fillA = Math.floor(this.now() / MIN) * MIN;
+    // (the decimals are part of the name: prices are stored as whole units)
+    this.series = `${this.symbol}|${spec.dp}|${spec.dq}`;
+    this.offNews = onNews((n) => {
+      if (n.type === "cleared") { location.reload(); return; }
+      if (n.block.key![0] !== this.series) return;
+      this.blocks = this.blocks.filter((b) => !(n.gone && sameBlock(b, n.gone)));
+      this.add(n.block);
+    });
+    this.blocks = await listBlocks(this.series);
+    this.runT0 = Math.floor(this.now() / MIN) * MIN;
     // the first trades of this minute (the stream may have started after them)
     const first = await get<any[]>("/fapi/v1/aggTrades", { symbol: this.symbol, startTime: this.runT0, endTime: this.runT0 + 59_999, limit: 1000 }, 20);
     if (first.length) {
@@ -156,13 +155,19 @@ class Service {
     }
     this.started = true;
     this.timers.push(window.setInterval(() => this.publish(), BATCH_MS));
+    this.timers.push(window.setInterval(() => this.save(), SAVE_MS));
+    window.addEventListener("pagehide", this.save);
+    this.lead();
     this.timers.push(window.setInterval(() => this.broadcast({ type: "status", ...this.status() }), 1000));
     document.addEventListener("visibilitychange", this.onVisible);
     this.drain();
   }
 
   stop() {
+    this.save().finally(() => { this.release?.(); this.release = null; });
     this.dead = true;
+    this.offNews?.();
+    window.removeEventListener("pagehide", this.save);
     for (const t of this.timers) clearInterval(t);
     document.removeEventListener("visibilitychange", this.onVisible);
     const ws = this.ws;
@@ -197,7 +202,8 @@ class Service {
 
   /** The phone or tab came back after a long sleep: start over (much faster than catching up trade by trade). */
   private onVisible = () => {
-    if (document.visibilityState !== "visible" || this.dead) return;
+    if (this.dead) return;
+    if (document.visibilityState !== "visible") { this.save(); return; }
     if (this.lastRecv && Date.now() - this.lastRecv > STALE_MS) this.reset();
     else if (this.ws && this.ws.readyState > 1) { this.ws.onclose = null; this.openStream(); }
   };
@@ -305,7 +311,7 @@ class Service {
     const days = [];
     for (let d = start; d <= today; d += DAY) days.push({ day: isoDay(d), t: d, archived: false });
     const [upto, lastId] = this.snapshot();
-    const covered = this.coveredAll().filter(([a]) => a < upto).map(([a, b]) => [a, Math.min(b, upto)] as [number, number]);
+    const covered = this.coveredAll();
     this.runFill();
     return {
       symbol: this.symbol, now, today, start: isoDay(start), base: start, days, dp: this.spec.dp, dq: this.spec.dq,
@@ -313,22 +319,115 @@ class Service {
     };
   }
 
+  // ---------------------------------------------------------------- older trades: which are here
+  private add(b: Block) { this.blocks.push(b); this.runsCache = null; }
+
+  /** What is stored now, plus what is only in this tab's memory. */
+  private async refresh() {
+    const list = await listBlocks(this.series);
+    this.blocks = this.blocks.filter((b) => b.data).concat(list);
+    this.runsCache = null;
+  }
+
+  /** Stretches of trades without a missing number, oldest first. */
+  private runs(): Block[] {
+    if (this.runsCache) return this.runsCache;
+    const out: Block[] = [];
+    for (const b of this.blocks.slice().sort((x, y) => x.id0 - y.id0)) {
+      const last = out[out.length - 1];
+      if (last && b.id0 <= last.id1 + 1) { if (b.id1 > last.id1) { last.id1 = b.id1; last.T1 = b.T1; } }
+      else out.push({ id0: b.id0, id1: b.id1, T0: b.T0, T1: b.T1 });
+    }
+    return this.runsCache = out;
+  }
+
+  /** Number of the first trade from the run start on (null: none seen yet). */
+  private firstId() { return this.mem.len ? this.mem.id[0] : this.beforeId !== null ? this.beforeId + 1 : null; }
+  /** The stretch that reaches the run start without a gap. */
+  private top(): Block | null {
+    const id = this.firstId();
+    return id === null ? null : this.runs().find((r) => r.id0 < id && r.id1 >= id - 1) ?? null;
+  }
+  /** ms: every trade from here to the run start is here. */
+  private get fillA() {
+    if (this.atStart) return Math.min(this.fillTarget(), this.runT0);
+    const r = this.top();
+    return r ? Math.min(this.runT0, nextMinute(r.T0)) : this.runT0;
+  }
+
+  /** Whole minutes with every trade here (ms), oldest first. */
   private coveredAll(): [number, number][] {
-    const [upto] = this.snapshot();
-    const a = Math.max(this.fillA, this.rangeFrom || this.fillA);
-    return upto > a ? [[a, upto]] : [];
+    const [upto] = this.snapshot(), lo = this.rangeFrom || 0, a = this.fillA, top = this.top();
+    const out: [number, number][] = [];
+    for (const r of this.runs()) {
+      if (r === top) continue;
+      const x = Math.max(lo, nextMinute(r.T0)), y = Math.min(a, Math.floor(r.T1 / MIN) * MIN);
+      if (y > x) out.push([x, y]);
+    }
+    const x = Math.max(lo, a);
+    if (upto > x) out.push([x, upto]);
+    return out;
   }
 
   /** Trades with times in [t0, t1) ms, as the engine's feed. */
-  feed(dp: number, dq: number, t0: number, t1: number): Feed {
+  async feed(dp: number, dq: number, t0: number, t1: number): Promise<Feed> {
     const fp = 10 ** (dp - this.spec.dp), fq = 10 ** (dq - this.spec.dq);
-    const out: Trade[] = [];
-    for (const b of [...this.fill, this.mem]) {
-      if (!b.len || b.T[b.len - 1] < t0 || b.T[0] >= t1) continue;
-      for (let i = b.lower(t0); i < b.len && b.T[i] < t1; i++) out.push({ ms: b.T[i], p: b.p[i] * fp, q: b.q[i] * fq, sell: b.m[i] === 1 });
+    for (let tries = 0; ; tries++) {
+      const out: Trade[] = [];
+      let last: number | null = null, whole = this.coveredAll().some(([a, b]) => t0 >= a && t1 <= b) || t0 >= this.runT0;
+      const take = (b: Trades) => {
+        for (let i = b.lower(t0); i < b.len && b.T[i] < t1; i++) {
+          if (last !== null) { if (b.id[i] <= last) continue; if (b.id[i] !== last + 1) whole = false; }
+          last = b.id[i];
+          out.push({ ms: b.T[i], p: b.p[i] * fp, q: b.q[i] * fq, sell: b.m[i] === 1 });
+        }
+      };
+      if (t0 < this.runT0) {
+        for (const b of this.blocks.filter((x) => x.T1 >= t0 && x.T0 < t1).sort((x, y) => x.id0 - y.id0 || y.id1 - x.id1)) {
+          if (last !== null && b.id1 <= last) continue; // (nothing new in it)
+          const data = await readBlock(b);
+          if (data) take(data); else whole = false;
+        }
+      }
+      if (t1 > this.runT0) take(this.mem);
+      if (whole) return slicesFromTrades(out, 0, 10 ** dp);
+      // another tab replaced or deleted a block in between: look again
+      if (tries >= 2) throw new Error("stored trades are incomplete");
+      await this.refresh();
     }
-    return slicesFromTrades(out, 0, 10 ** dp);
   }
+
+  // ---------------------------------------------------------------- writing the stream to this computer
+  /** One tab per symbol writes; when it closes, the next one takes over. */
+  private lead() {
+    if (!storing()) return;
+    if (!navigator.locks) { this.leader = true; return; }
+    navigator.locks.request(`tfc-write-${this.series}`, () => new Promise<void>((done) => {
+      if (this.dead) { done(); return; }
+      this.leader = true;
+      this.release = done;
+      setTimeout(() => prune(this.rangeFrom || Infinity), 60_000);
+      this.save();
+    })).catch(() => { /* not allowed here: nothing is written */ });
+  }
+
+  private save = (): Promise<void> => this.saving = this.saving.then(async () => {
+    if (!this.leader || !storing()) return;
+    const M = this.mem;
+    if (!this.tail) { // the tab before this one may have written some of these already
+      for (let r; this.savedTo < M.len && (r = this.runs().find((x) => x.id0 <= M.id[this.savedTo] && x.id1 >= M.id[this.savedTo]));) {
+        this.savedTo = Math.min(M.len, this.savedTo + r.id1 - M.id[this.savedTo] + 1);
+      }
+    }
+    while (this.savedTo < M.len) {
+      const grow = this.tail && this.tail.id1 - this.tail.id0 + 1 < BLOCK ? this.tail : null;
+      const i0 = grow ? grow.id0 - M.id[0] : this.savedTo, i1 = Math.min(M.len, i0 + BLOCK);
+      const b = await writeBlock(this.series, M, i0, i1, grow?.key);
+      if (!b) return;
+      this.tail = b;
+      this.savedTo = i1;
+    }
+  }).catch(() => { /* the next save tries again */ });
 
   async minutes(dp: number, dq: number, t0: number, t1: number): Promise<Minutes & { dp: number; dq: number }> {
     const out: Minutes & { dp: number; dq: number } = { dp, dq, t: [], o: [], h: [], l: [], c: [], v: [], bv: [], qv: [], n: [] };
@@ -353,13 +452,18 @@ class Service {
 
   private fillTarget() {
     const lo = this.rangeFrom || this.runT0;
-    return this.fillHours === null ? lo : Math.max(lo, this.runT0 - this.fillHours * 3_600_000);
+    if (this.fillHours === null) return lo;
+    if (this.fillHours > 0) return Math.max(lo, this.runT0 - this.fillHours * 3_600_000);
+    // only what is stored: still close a small gap to it (a tab that was closed for a moment, a duplicated tab)
+    const id = this.firstId(), near = this.runs().filter((r) => id === null || r.id0 < id).pop();
+    return near && near.T1 > this.runT0 - SMALL_GAP ? Math.max(lo, Math.min(this.runT0, Math.floor(near.T1 / MIN) * MIN)) : this.runT0;
   }
 
-  private lowId(): number | null {
-    if (this.fill.length) return this.fill[0].id[0];
-    if (this.mem.len) return this.mem.id[0];
-    return this.beforeId !== null ? this.beforeId + 1 : null;
+  /** ms still missing between the fill target and the run start. */
+  private missing(from: number, to: number) {
+    let left = Math.max(0, to - from);
+    for (const [a, b] of this.coveredAll()) left -= Math.max(0, Math.min(b, to) - Math.max(a, from));
+    return Math.max(0, left);
   }
 
   private async runFill() {
@@ -368,22 +472,10 @@ class Service {
     try {
       await this.ready;
       while (!this.dead && this.fillA > this.fillTarget()) {
-        const low = this.lowId();
-        if (low === null) { await sleep(2000); continue; } // (no trade seen yet: there is nothing to start from)
-        const from = Math.max(0, low - 1000);
-        const w0 = Date.now(), a0 = this.fillA;
-        const rows = await get<any[]>("/fapi/v1/aggTrades", { symbol: this.symbol, fromId: from, limit: low - from }, 20, true);
-        if (this.dead) return;
-        const b = new Trades();
-        for (const r of rows) if (r.a < low) b.push(r.a, r.T, units(r.p, this.spec.dp), units(r.q, this.spec.dq), r.m ? 1 : 0);
-        if (!b.len) { this.fillA = this.fillTarget(); break; } // (the very first trade of the symbol)
-        this.fill.unshift(b);
-        const target = this.fillTarget(), minT = b.T[0];
-        const a = minT < target ? target : Math.max(target, Math.floor(minT / MIN) * MIN + MIN);
-        if (a < this.fillA) this.fillA = a;
-        const dt = Date.now() - w0;
-        if (dt > 0 && a0 > this.fillA) this.fillSpeed = this.fillSpeed ? this.fillSpeed * 0.8 + 0.2 * ((a0 - this.fillA) / dt) : (a0 - this.fillA) / dt;
-        if (Date.now() - this.lastAnnounce > 2500 || this.fillA <= this.fillTarget()) this.announce();
+        if (this.firstId() === null) { await sleep(2000); continue; } // (no trade seen yet: there is nothing to start from)
+        if (!storing()) { await this.fetchOlder(1); continue; }
+        // one tab downloads at a time; the others then find it stored
+        await alone(`fill-${this.series}`, 60_000, async () => { await this.refresh(); await this.fetchOlder(10); });
       }
     } catch (e) {
       if (!this.dead && !(e instanceof Blocked)) this.notice = `Filling older trades paused (${(e as Error).message}); trying again`;
@@ -393,6 +485,39 @@ class Service {
       if (this.filling) this.filling = false;
     }
     this.announce();
+  }
+
+  /** Up to `n` requests of older trades, going back from what is here; then they are stored as one block. */
+  private async fetchOlder(n: number) {
+    const got: Block[] = [];
+    try {
+      for (let k = 0; k < n && !this.dead && this.fillA > this.fillTarget(); k++) {
+        const top = this.top(), low = top ? top.id0 : this.firstId()!;
+        const below = this.runs().filter((r) => r.id1 < low - 1).pop();
+        if (got.length && low !== got[got.length - 1].id0) break; // (reached stored trades: a new block from here)
+        const from = Math.max(0, low - 1000, below ? below.id1 + 1 : 0);
+        const w0 = Date.now(), m0 = this.missing(this.fillTarget(), this.runT0);
+        const rows = await get<any[]>("/fapi/v1/aggTrades", { symbol: this.symbol, fromId: from, limit: low - from }, 20, true);
+        if (this.dead) return;
+        const b = new Trades(1000);
+        for (const r of rows) if (r.a < low) b.push(r.a, r.T, units(r.p, this.spec.dp), units(r.q, this.spec.dq), r.m ? 1 : 0);
+        if (!b.len) { this.atStart = true; break; } // (the very first trade of the symbol)
+        if (b.id[b.len - 1] !== low - 1 || b.id[b.len - 1] - b.id[0] !== b.len - 1) throw new Error("Binance left out trades");
+        const block: Block = { id0: b.id[0], id1: low - 1, T0: b.T[0], T1: b.T[b.len - 1], data: b };
+        got.push(block);
+        this.add(block);
+        const dt = Date.now() - w0, won = m0 - this.missing(this.fillTarget(), this.runT0);
+        if (dt > 0 && won > 0 && won < 6 * 3_600_000) this.fillSpeed = this.fillSpeed ? this.fillSpeed * 0.8 + 0.2 * (won / dt) : won / dt;
+        if (Date.now() - this.lastAnnounce > 2500 || this.fillA <= this.fillTarget()) this.announce();
+      }
+    } finally {
+      if (got.length && storing()) {
+        const all = new Trades(got.length * 1000);
+        for (const x of got.slice().reverse()) for (let i = 0; i < x.data!.len; i++) { const d = x.data!; all.push(d.id[i], d.T[i], d.p[i], d.q[i], d.m[i]); }
+        const b = await writeBlock(this.series, all, 0, all.len);
+        if (b) { this.blocks = this.blocks.filter((x) => !got.includes(x)); this.add(b); }
+      }
+    }
   }
 
   private announced = Infinity;
@@ -405,15 +530,15 @@ class Service {
 
   status(): LiveStatus {
     const [upto] = this.snapshot();
-    const from = this.fillTarget(), to = this.runT0, total = Math.max(0, to - from), left = Math.max(0, this.fillA - from);
+    const from = this.fillTarget(), to = this.runT0, total = Math.max(0, to - from), left = this.missing(from, to);
     const speed = this.fillSpeed * 1; // market ms per device ms = "x real time"
-    const lastHour = Math.max(0, Math.min(this.fillA, to) - Math.max(from, to - 3_600_000));
+    const lastHour = this.missing(Math.max(from, to - 3_600_000), to);
     const sorted = this.delays.slice().sort((x, y) => x - y);
     return {
       connected: this.connected, error: this.error ?? blockedText(), notice: this.notice, offset: this.offset,
       delay: sorted.length ? sorted[sorted.length >> 1] : null, upto, disconnects: this.disconnects,
       fill: {
-        hours: this.fillHours, from, to, total, left, task: left > 0 ? [from, this.fillA] : null, rate: 0,
+        hours: this.fillHours, from, to, total, left, task: left > 0 && this.fillA > from ? [from, this.fillA] : null, rate: 0,
         done: total - left, pos: left > 0 ? this.fillA : null, piece: null, speed,
         eta: speed > 0 && left ? left / speed / 1000 : null,
         last_hour: { missing: lastHour, eta: speed > 0 && lastHour ? lastHour / speed / 1000 : null },
@@ -531,6 +656,10 @@ class DepthBook {
   resend(s: WebSocketLike) { if (this.ready) s.deliver(this.snapshot()); }
 }
 
+const nextMinute = (ms: number) => Math.floor(ms / MIN) * MIN + MIN;
+/** Days before today the web version shows at most (more would not fit into a tab's memory on busy symbols). */
+export const WEB_DAYS_BACK = 4;
+
 // ------------------------------------------------------------------ the one service
 let current: Service | null = null;
 
@@ -544,7 +673,7 @@ async function service(symbol: string): Promise<Service> {
   return s;
 }
 
-export const webLivePlan = async (symbol: string, back: number) => (await service(symbol)).plan(Math.min(back, 2));
+export const webLivePlan = async (symbol: string, back: number) => (await service(symbol)).plan(Math.min(back, WEB_DAYS_BACK));
 export const webLiveFeed = async (symbol: string, dp: number, dq: number, from: number, to: number) =>
   (await service(symbol)).feed(dp, dq, from * 1000, to * 1000);
 export const webLiveMinutes = async (symbol: string, dp: number, dq: number, from: number, to: number) =>

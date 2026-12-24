@@ -3,6 +3,8 @@ import { langSwitch, translatePage } from "./i18n";
 import { initJournal } from "./journal";
 import { initLevels } from "./levels";
 import { initZero } from "./zero";
+import { WEB_DAYS_BACK } from "./web/service";
+import { initStorePanel } from "./web/storePanel";
 import { WEB } from "./mode";
 import "./style.css";
 import {
@@ -856,7 +858,7 @@ function showLiveStatus(s: LiveStatus) {
   const hrs = (ms: number) => (ms / 3600000).toFixed(ms < 36000000 ? 1 : 0);
   els.lvFillText.textContent = f.left > 0
     ? `${hrs(f.done ?? 0)} of ${hrs(f.total)} h${f.speed > 0 ? ` · ${fmtSpeed(f.speed)}` : ""}`
-    : r.minutesOnly().length ? (state.lfh === null ? "older time not filled" : `filled the last ${state.lfh} h · earlier: choose "whole gap"`) : "";
+    : r.minutesOnly().length ? (state.lfh === null ? "older time not filled" : state.lfh === 0 ? "saved trades only" : `filled the last ${state.lfh} h · earlier: choose "whole gap"`) : "";
   fillDetails(s);
   els.lvNotice.textContent = s.error ?? (Date.now() < recoveryNote.until ? recoveryNote.text : s.notice ?? "");
   els.lvNotice.classList.toggle("bad", !!s.error);
@@ -1885,7 +1887,7 @@ async function init() {
     pc: fromUrl.pc ?? [],
     rs: fromUrl.rs ?? 50,
     live: fromUrl.live ?? false,
-    ld: WEB ? Math.min(fromUrl.ld ?? 0, 2) : fromUrl.ld ?? 1,
+    ld: WEB ? Math.min(fromUrl.ld ?? 0, WEB_DAYS_BACK) : fromUrl.ld ?? 1,
     // (whole gap by default: today's profile, footprints and big trades need every trade since midnight UTC)
     lfh: fromUrl.lfh === undefined ? null : WEB && fromUrl.lfh !== null ? Math.min(fromUrl.lfh, 24) : fromUrl.lfh,
     dom: fromUrl.dom ?? false,
@@ -1905,7 +1907,7 @@ async function init() {
     state.live = true; fromUrl.live = true; fromUrl.start = undefined; fromUrl.rp = undefined;
     if (matchMedia("(max-width: 760px)").matches) state.dom = false; // (on a phone the ladder would take half the chart)
   }
-  for (let d = 0; d <= (WEB ? 2 : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
+  for (let d = 0; d <= (WEB ? WEB_DAYS_BACK : 30); d++) els.lvDays.add(new Option(d === 0 ? "today only" : `${d} day${d > 1 ? "s" : ""}`, String(d)));
   for (const x of SPEEDS.includes(state.rs) ? SPEEDS : [...SPEEDS, state.rs].sort((m, n) => m - n)) {
     els.rpSpeed.add(new Option(x === 1 ? "1x (real time)" : `${x}x`, String(x)));
   }
@@ -2332,6 +2334,9 @@ init();
   setInterval(sync, 2000);
   sync();
 }
+
+// ------------------------------------------------------------------ history kept on this computer (TonyFlowCharts web)
+if (WEB) initStorePanel(); else els.lvFill.querySelector('option[value="0"]')?.remove();
 
 // ------------------------------------------------------------------ zero prints (TonyFlowCharts)
 initZero(chart, [candleSeries, fpSeries] as unknown as ISeriesApi<SeriesType, Time>[], () => {
