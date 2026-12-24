@@ -334,6 +334,11 @@ export class Alerts {
     this.notify(`${a.symbol} ${a.dir === "up" ? "rose to" : "fell to"} ${this.fmt(a.price)} (now ${this.fmt(price)})`, 3);
   }
 
+  /** A signal from the scanner (scan.ts): in the tab that watches with sound and Telegram, in the others only the note. */
+  signal(text: string, lead: boolean) {
+    if (lead) this.notify(text, 2); else this.toast(text);
+  }
+
   /** Sound (`chimes` times), a note on the page, a system notification in the background, Telegram. */
   private notify(text: string, chimes: number) {
     if (this.prefs.sound) chime(this.prefs.volume, chimes);

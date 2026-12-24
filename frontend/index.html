@@ -257,6 +257,36 @@
         </div>
       </div>
       <button id="journal-btn" class="btn" title="Trade journal: each trade with a picture of the chart, R and how you felt">Journal</button>
+      <div class="split" id="sig-split">
+        <button id="sig-btn" class="btn" title="Absorption signals on several coins at once, also to Telegram">Signals</button>
+        <button class="btn caret" data-pop="sig-pop" title="Absorption signals">&#9662;</button>
+        <div id="sig-pop" class="popover hidden">
+          <div class="pop-title">Absorption signals</div>
+          <label class="row check"><input type="checkbox" id="sig-on" /> <span>Watch and send alerts</span></label>
+          <div class="pop-note" id="sig-info"></div>
+          <div id="sig-coins" class="sig-coins"></div>
+          <div class="row"><span>1 min</span><span class="pair">
+            <select id="sig-n1" title="How many absorbed candles in a row"><option value="0">off</option><option value="1">1 candle</option><option value="2">2 in a row</option><option value="3">3 in a row</option></select>
+            <select id="sig-s1" title="How strong each candle must be: volume against the usual one, one-sided delta, change of open interest"><option value="usual">usual</option><option value="strong">strong</option><option value="very">very strong</option></select></span></div>
+          <div class="row"><span>5 min</span><span class="pair">
+            <select id="sig-n5" title="How many absorbed candles in a row"><option value="0">off</option><option value="1">1 candle</option><option value="2">2 in a row</option><option value="3">3 in a row</option></select>
+            <select id="sig-s5" title="How strong each candle must be: volume against the usual one, one-sided delta, change of open interest"><option value="usual">usual</option><option value="strong">strong</option><option value="very">very strong</option></select></span></div>
+          <div class="row"><span>15 min</span><span class="pair">
+            <select id="sig-n15" title="How many absorbed candles in a row"><option value="0">off</option><option value="1">1 candle</option><option value="2">2 in a row</option><option value="3">3 in a row</option></select>
+            <select id="sig-s15" title="How strong each candle must be: volume against the usual one, one-sided delta, change of open interest"><option value="usual">usual</option><option value="strong">strong</option><option value="very">very strong</option></select></span></div>
+          <label class="row"><span>Open interest</span>
+            <select id="sig-oi"><option value="up">rises: new positions absorbed</option><option value="down">falls: closing, liquidations</option><option value="both">both</option></select></label>
+          <label class="row"><span>Side</span>
+            <select id="sig-side"><option value="both">long and short</option><option value="long">long only</option><option value="short">short only</option></select></label>
+          <label class="row check" title="Only when in the last 3 hours the price went beyond the low (for shorts: the high) of the 12 hours before, and came back"><input type="checkbox" id="sig-swept" /> <span>Only after the 12-hour high or low was taken</span></label>
+          <div class="pop-note" id="sig-rate"></div>
+          <div class="pop-title">What happened after them</div>
+          <div class="pop-note" id="sig-score"></div>
+          <div id="sig-list"></div>
+          <div class="row"><button id="sig-clear" class="btn small">Clear the list</button></div>
+          <div class="pop-note">Works while a tab of the chart is open; 1-minute signals start about 5 minutes after it opens. Sound and Telegram are set in Alerts.</div>
+        </div>
+      </div>
       <div class="split" id="al-split">
         <button id="al-open" class="btn" title="Price alerts: a sound (and Telegram) when live trades reach a level. Alt+A puts one at the cursor.">&#128276;&#xFE0E; Alerts<span id="al-count" class="al-count"></span></button>
         <button class="btn caret" data-pop="al-pop" title="Price alerts">&#9662;</button>
