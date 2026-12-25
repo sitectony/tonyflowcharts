@@ -1,8 +1,12 @@
 name: r4
 on: {push: {branches: [pyr]}}
+permissions: {contents: write}
 jobs:
   s:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas && python research/context.py
+      - run: pip install -q numpy pandas && python research/trainer-data.py /tmp/out
+      - run: |
+          cd /tmp/out && git init -q && git checkout -qb trainer-data && git add -A && git -c user.name=ci -c user.email=ci@ci commit -qm data
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} trainer-data
