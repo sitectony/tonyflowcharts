@@ -5,4 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas && python research/adding.py
+      - run: pip install -q numpy pandas && python research/context.py
