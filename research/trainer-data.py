@@ -1,7 +1,8 @@
 # Данные тренажёра «Что будет дальше?» (/…/tools/order-flow-trainer/): настоящие моменты поглощения из публичного архива Binance.
 # Моменты выбирает генератор случайных чисел с зерном, не человек: по 20 на BTC, ETH и SOL (USDT-фьючерсы), только 2026 год, разные дни.
+# После развязки показываем продолжение: не меньше часа после входа.
 # Сигнал: две минутные свечи подряд закрылись в одну сторону, рыночные ордера в обеих преобладали в другую, открытый интерес рос.
-# Вход — закрытие второй свечи, стоп — за экстремумом первой + 0,01%, тейк — 2R; если за 4 часа ни того ни другого — выход по рынку.
+# Вход — закрытие второй свечи, стоп — за экстремумом первой + 0,01% (берём моменты со стопом от 0,18% до 1%), тейк — 2R; если за 4 часа ни того ни другого — выход по рынку.
 # Запуск (нужен доступ к data.binance.vision, numpy, pandas): python3 tools/trainer-data.py public/data
 import io, sys, os, json, zipfile, urllib.request, urllib.error, time, datetime as D, numpy as np, pandas as pd
 from concurrent.futures import ThreadPoolExecutor
@@ -53,9 +54,9 @@ for sym in TICK:
     for sd in (1, -1):
         g = ((c - o) * sd > 0) & (dl * sd < 0) & (v >= med) & (share >= .05); s2 = g & np.r_[False, g[:-1]] & np.r_[False, (c[1:] - c[:-1]) * sd > 0] & (doi > .05)
         for i in np.flatnonzero(s2 & ~np.r_[False, s2[:-1]]):
-            if i < 4320 or i > n - HOR - 20: continue
+            if i < 4320 or i > n - HOR - 30: continue
             stop = (l[i-1] if sd > 0 else h[i-1]) - sd * c[i] * 1e-4; r = (c[i] - stop) * sd
-            if .0012 <= r / c[i] <= .01: cand.append((i, sd, stop, r))
+            if .0018 <= r / c[i] <= .01: cand.append((i, sd, stop, r))
     used, got = set(), {1: 0, -1: 0}
     for q in rng.permutation(len(cand)):
         i, sd, stop, r = cand[q]; d = int(T[i] // 86400000)
@@ -64,7 +65,7 @@ for sym in TICK:
         up = (h[i+1:i+1+HOR] - e) * sd if sd > 0 else e - l[i+1:i+1+HOR]; dn = (e - l[i+1:i+1+HOR]) if sd > 0 else h[i+1:i+1+HOR] - e
         f = lambda m: int(np.argmax(m)) if m.any() else 10**6
         j, s = f(up >= 2 * r), f(dn >= r); hit = min(j, s); R = 2. if j < s else -1. if s < 10**6 else float((c[i+HOR] - e) * sd / r)
-        m = min(hit + 13, HOR); tk = TICK[sym]; I = lambda x: [int(round((y - e) / tk)) for y in x]; V = lambda x: [float(f"{y:.3g}") for y in x]
+        m = min(max(hit + 16, 60), HOR + 15); tk = TICK[sym]; I = lambda x: [int(round((y - e) / tk)) for y in x]; V = lambda x: [float(f"{y:.3g}") for y in x]
         a, z = i - PRE + 1, i + 1
         today = T[i] // 86400000 * 86400000; y0 = int((today - T[0]) // 60000); pd_ = slice(y0 - 1440, y0); poc, vah, val = area(h[pd_], l[pd_], v[pd_])
         lo12, hi12 = l[i-779:i-59].min(), h[i-779:i-59].max(); lo1, hi1 = l[i-59:i+1].min(), h[i-59:i+1].max()
