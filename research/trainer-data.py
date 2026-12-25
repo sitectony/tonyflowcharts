@@ -83,11 +83,11 @@ def fp(x):
     row = np.floor(a.p / step + 1e-9).astype(int); col = ((a.t - t0) // 60000).astype(int); g = pd.DataFrame({"c": col, "r": row, "s": np.where(sell, a.q, 0), "b": np.where(sell, 0, a.q)}).groupby(["c", "r"]).sum()
     cols = [[] for _ in range(5)]
     for (cc, rr), q in g.iterrows(): cols[cc].append([int(rr), float(f"{q.s:.3g}"), float(f"{q.b:.3g}")])
-    dv = [float(sum(q[2] - q[1] for q in cc)) for cc in cols]; x["fp"] = {"step": step, "cols": cols}; return max(abs(y - z) / max(1, w) for y, z, w in zip(dv, x["q"][x["n"]-5:x["n"]], x["v"][x["n"]-5:x["n"]]))
+    dv = [float(sum(q[2] - q[1] for q in cc)) for cc in cols]; x["fp"] = {"step": round(step, 6), "cols": cols}; return max(abs(y - z) / max(1, w) for y, z, w in zip(dv, x["q"][x["n"]-5:x["n"]], x["v"][x["n"]-5:x["n"]]))
 with ThreadPoolExecutor(4) as ex: err = list(ex.map(fp, items))
 print("OUT footprint against the candles, worst difference of delta in shares of volume", round(max(err), 4))
 order = rng.permutation(len(items)); sets = [[items[q] for q in order[z::6]] for z in range(6)]; size = 0
 for z, S in enumerate(sets):
     for q, x in enumerate(S): x["id"] = z * 10 + q + 1; x.pop("_i"); x.pop("_sym")
-    s = json.dumps(S, separators=(",", ":")); size += len(s); open(f"{OUT}/trainer-{z+1}.json", "w").write(s)
+    s = json.dumps(S, separators=(",", ":"), default=lambda q: q.item()); size += len(s); open(f"{OUT}/trainer-{z+1}.json", "w").write(s)
 r = np.array([x["r"] for x in items]); print("OUT total", len(items), "bytes", size, "wins", int((r == 2).sum()), "losses", int((r == -1).sum()), "mean", round(r.mean(), 3), "us", sum(x["us"] for x in items), "swept", sum(x["sw"] for x in items), "k med", np.median([x["k"] for x in items]))
