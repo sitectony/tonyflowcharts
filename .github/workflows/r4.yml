@@ -1,0 +1,8 @@
+name: r4
+on: {push: {branches: [pyr]}}
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas && python research/adding.py
